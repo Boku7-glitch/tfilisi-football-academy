@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -28,7 +28,7 @@ import {
   Plus,
   Bell
 } from 'lucide-react';
-import { useAcademy, Player, BillingRecord, MatchEvent } from '../../context/AcademyContext';
+import { useAcademy, Player, BillingRecord, MatchEvent, getCurrentBillingPeriod } from '../../context/AcademyContext';
 import AuthModal from '../../components/AuthModal';
 
 export default function UserPortalPage() {
@@ -123,12 +123,17 @@ export default function UserPortalPage() {
   const currentPendingBill = useMemo(() => {
     return playerBilling.find(b => b.status === 'pending' || b.status === 'overdue');
   }, [playerBilling]);
+  const [billingPeriod, setBillingPeriod] = useState({ month: 'დეკემბერი', year: 2026, dueDate: '2026-12-25' });
+
+  useEffect(() => {
+    setBillingPeriod(getCurrentBillingPeriod());
+  }, []);
 
   // Onboarding Child Registration State (when parent has no child attached yet)
   const [onboardFirst, setOnboardFirst] = useState('');
   const [onboardLast, setOnboardLast] = useState('');
   const [onboardBirthYear, setOnboardBirthYear] = useState('2014');
-  const [onboardGroupId, setOnboardGroupId] = useState(groups[0]?.id || 'grp-u12-saburtalo');
+  const [onboardGroupId, setOnboardGroupId] = useState(groups[0]?.id || 'vaz-u12');
   const [onboardPosition, setOnboardPosition] = useState('ნახევარმცველი');
 
   const handleRegisterProfileOnboarding = (e: React.FormEvent) => {
@@ -144,7 +149,7 @@ export default function UserPortalPage() {
       firstName: memberFirst,
       lastName: memberLast,
       birthYear: Number(onboardBirthYear),
-      age: 2026 - Number(onboardBirthYear),
+      age: new Date().getFullYear() - Number(onboardBirthYear),
       position: onboardPosition,
       jerseyNumber: 0,
       groupId: group.id,
@@ -692,10 +697,10 @@ export default function UserPortalPage() {
                         მიმდინარე თვის საწევრო გადასახადი
                       </span>
                       <h3 className="text-lg font-black text-slate-900 mt-0.5">
-                        ოქტომბერი 2026 — საბავშვო აკადემია
+                        {currentPendingBill ? `${currentPendingBill.month} ${currentPendingBill.year}` : `${billingPeriod.month} ${billingPeriod.year}`} — საბავშვო აკადემია
                       </h3>
                       <p className="text-xs text-slate-500">
-                        ვადა: 25 ოქტომბრამდე · მოიცავს ყოველკვირეულ ვარჯიშებს, სათამაშო ფორმას და ტურნირებს
+                        ვადა: {currentPendingBill?.dueDate || billingPeriod.dueDate} · მოიცავს ყოველკვირეულ ვარჯიშებს, სათამაშო ფორმას და ტურნირებს
                       </p>
                     </div>
 
@@ -943,7 +948,7 @@ export default function UserPortalPage() {
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
                 <div className="flex justify-between">
                   <span className="text-slate-500">დანიშნულება:</span>
-                  <span className="font-bold text-slate-900">საბავშვო აკადემია (ოქტომბერი 2026)</span>
+                  <span className="font-bold text-slate-900">საბავშვო აკადემია ({currentPendingBill.month} {currentPendingBill.year})</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">მოთამაშე:</span>

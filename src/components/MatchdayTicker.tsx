@@ -23,9 +23,9 @@ export default function MatchdayTicker() {
           <div className="text-slate-300 flex items-center gap-2 shrink-0">
             <Trophy className="w-3.5 h-3.5 text-blue-400" />
             <span className="font-bold text-white">TFA U-12</span>
-            <span className="text-slate-500">vs</span>
-            <span className="font-bold text-white">{language === 'ka' ? 'დინამოს აკადემია' : 'Dinamo Academy'}</span>
-            <span className="text-slate-400 font-normal">| {language === 'ka' ? 'შაბათი 11:30 • საბურთალო' : 'Saturday 11:30 • Saburtalo'}</span>
+            <span className="text-slate-500">•</span>
+            <span className="font-bold text-white">{language === 'ka' ? 'ტფილისის შემოდგომის თასი' : 'Tbilisi Autumn Cup'}</span>
+            <span className="text-slate-400 font-normal">| {language === 'ka' ? 'შაბათი 12:00 • ვაზისუბანი' : 'Saturday 12:00 • Vazisubani'}</span>
           </div>
 
           <div className="hidden md:flex items-center gap-2 text-slate-400 shrink-0 border-l border-slate-800 pl-4">

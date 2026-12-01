@@ -29,11 +29,12 @@ export default function GroupsAndSchedule({ onSelectGroup }: GroupsAndSchedulePr
   const getLocationDisplayName = (locId: string) => {
     const loc = locations.find((l) => l.id === locId);
     if (language === 'ka') {
-      return loc?.name || 'თბილისი';
+      return loc ? `${loc.name} (${loc.address})` : 'თბილისი';
     } else {
-      if (locId === 'saburtalo') return 'Saburtalo';
-      if (locId === 'varketili') return 'Varketili';
-      if (locId === 'dinamo') return 'Dinamo';
+      if (locId === 'vazissubani') return 'Vazisubani';
+      if (locId === 'varketili-105') return 'Varketili (School #105)';
+      if (locId === 'varketili-seselia') return 'Varketili (Seselia)';
+      if (locId === 'isani') return 'Isani';
       return loc?.name || 'Tbilisi';
     }
   };

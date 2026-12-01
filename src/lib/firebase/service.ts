@@ -1,28 +1,95 @@
-import { 
-  createUserWithEmailAndPassword, 
-  signInWithEmailAndPassword, 
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   sendPasswordResetEmail,
   signOut as fbSignOut,
-  updateProfile
+  updateProfile,
+  onAuthStateChanged as fbOnAuthStateChanged,
+  type User,
 } from 'firebase/auth';
-import { 
-  doc, 
-  setDoc, 
-  getDoc, 
-  collection, 
-  getDocs, 
-  query, 
+import {
+  doc,
+  setDoc,
+  getDoc,
+  deleteDoc,
+  collection,
+  getDocs,
+  query,
   where,
   addDoc,
-  updateDoc
 } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from './config';
+import {
+  locationsData,
+  teamGroupsData,
+  coachesData,
+  staffData,
+  newsData,
+  type LocationItem,
+  type TeamGroup,
+  type Coach,
+  type StaffMember,
+  type NewsItem,
+} from '@/data/mockData';
+
+async function fetchCollectionWithFallback<T>(
+    collectionName: string,
+    fallbackData: T[]
+): Promise<T[]> {
+  if (!isFirebaseConfigured() || !db) {
+    return fallbackData;
+  }
+
+  try {
+    const snapshot = await getDocs(collection(db, collectionName));
+    if (snapshot.empty) {
+      return fallbackData;
+    }
+    return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as T);
+  } catch (error) {
+    console.warn(`Firestore read fallback for "${collectionName}":`, error);
+    return fallbackData;
+  }
+}
+
+export const catalogService = {
+  getLocations: () =>
+      fetchCollectionWithFallback<LocationItem>('locations', locationsData),
+
+  getTeamGroups: () =>
+      fetchCollectionWithFallback<TeamGroup>('teamGroups', teamGroupsData),
+
+  getCoaches: () =>
+      fetchCollectionWithFallback<Coach>('coaches', coachesData),
+
+  getStaff: () =>
+      fetchCollectionWithFallback<StaffMember>('staff', staffData),
+
+  getNews: () =>
+      fetchCollectionWithFallback<NewsItem>('news', newsData),
+};
+
+export const {
+  getLocations,
+  getTeamGroups,
+  getCoaches,
+  getStaff,
+  getNews,
+} = catalogService;
 
 export const firebaseService = {
   // 1. Sign Up User (Parent or Coach)
-  async signUp(email: string, password: string, userData: { fullName: string; role: 'parent' | 'coach'; phone?: string }) {
+  async signUp(
+      email: string,
+      password: string,
+      userData: { fullName: string; role: 'parent' | 'coach'; phone?: string }
+  ) {
     if (!isFirebaseConfigured() || !auth || !db) {
-      return { success: false, fallback: true, error: 'Firebase is not configured yet. Running in local mode.' };
+      return {
+        success: false,
+        fallback: true,
+        error: 'Firebase is not configured yet. Running in local mode.',
+      };
     }
 
     try {
@@ -36,7 +103,7 @@ export const firebaseService = {
         fullName: userData.fullName,
         role: userData.role,
         phone: userData.phone || '',
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       });
 
       return { success: true, user: userCred.user };
@@ -49,7 +116,11 @@ export const firebaseService = {
   // 2. Sign In User
   async signIn(email: string, password: string) {
     if (!isFirebaseConfigured() || !auth || !db) {
-      return { success: false, fallback: true, error: 'Firebase is not configured yet. Running in local mode.' };
+      return {
+        success: false,
+        fallback: true,
+        error: 'Firebase is not configured yet. Running in local mode.',
+      };
     }
 
     try {
@@ -78,18 +149,18 @@ export const firebaseService = {
   // 4. Send Password Reset Email
   async resetPassword(email: string) {
     if (!isFirebaseConfigured() || !auth) {
-      return { 
-        success: true, 
-        fallback: true, 
-        message: `პაროლის აღდგენის ბმული გაგზავნილია ელ-ფოსტაზე (${email}).` 
+      return {
+        success: true,
+        fallback: true,
+        message: `პაროლის აღდგენის ბმული გაგზავნილია ელ-ფოსტაზე (${email}).`,
       };
     }
 
     try {
       await sendPasswordResetEmail(auth, email);
-      return { 
-        success: true, 
-        message: `პაროლის აღდგენის ინსტრუქცია გაგზავნილია თქვენს ელ-ფოსტაზე (${email}).` 
+      return {
+        success: true,
+        message: `პაროლის აღდგენის ინსტრუქცია გაგზავნილია თქვენს ელ-ფოსტაზე (${email}).`,
       };
     } catch (error: any) {
       console.error('Firebase reset password error:', error);
@@ -103,13 +174,13 @@ export const firebaseService = {
     }
   },
 
-  // 4. Save Player to Firestore
+  // 5. Save Player to Firestore
   async savePlayer(playerData: any) {
     if (!isFirebaseConfigured() || !db) return null;
     try {
       const docRef = await addDoc(collection(db, 'players'), {
         ...playerData,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
       });
       return docRef.id;
     } catch (e) {
@@ -118,16 +189,71 @@ export const firebaseService = {
     }
   },
 
-  // 5. Get Players for Parent by Email
+  // 6. Get Players for Parent by Email
   async getPlayersForParent(parentEmail: string) {
     if (!isFirebaseConfigured() || !db) return [];
     try {
       const q = query(collection(db, 'players'), where('parentEmail', '==', parentEmail));
       const snapshot = await getDocs(q);
-      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
     } catch (e) {
       console.error('Firestore get players error:', e);
       return [];
     }
-  }
+  },
+
+  // 7. Get User Profile from Firestore
+  async getUserProfile(uid: string) {
+    if (!isFirebaseConfigured() || !db) return null;
+    try {
+      const userDoc = await getDoc(doc(db, 'users', uid));
+      return userDoc.exists() ? userDoc.data() : null;
+    } catch (e) {
+      console.warn('Firestore getUserProfile failed:', e);
+      return null;
+    }
+  },
+
+  // 8. Subscribe to Firebase Auth State Changes
+  onAuthStateChanged(callback: (user: User | null) => void) {
+    if (!isFirebaseConfigured() || !auth) return () => {};
+    return fbOnAuthStateChanged(auth, callback);
+  },
+
+  // 9. Generic Firestore Read / Upsert / Delete for Academy Data & CMS
+  async fetchCollection<T>(collectionName: string): Promise<T[] | null> {
+    if (!isFirebaseConfigured() || !db) return null;
+    try {
+      const snapshot = await getDocs(collection(db, collectionName));
+      return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as T);
+    } catch (e) {
+      console.warn(`Firestore fetchCollection("${collectionName}") skipped:`, e);
+      return null;
+    }
+  },
+
+  async saveDocument<T extends object>(collectionName: string, id: string, data: T) {
+    if (!isFirebaseConfigured() || !db) return false;
+    try {
+      const cleanData = Object.fromEntries(
+        Object.entries(data).filter(([, value]) => value !== undefined)
+      );
+      await setDoc(doc(db, collectionName, id), cleanData, { merge: true });
+      return true;
+    } catch (e) {
+      console.warn(`Firestore saveDocument("${collectionName}/${id}") skipped:`, e);
+      return false;
+    }
+  },
+
+  async deleteDocument(collectionName: string, id: string) {
+    if (!isFirebaseConfigured() || !db) return false;
+    try {
+      await deleteDoc(doc(db, collectionName, id));
+      return true;
+    } catch (e) {
+      console.warn(`Firestore deleteDocument("${collectionName}/${id}") skipped:`, e);
+      return false;
+    }
+  },
 };

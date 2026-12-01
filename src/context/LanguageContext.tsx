@@ -20,12 +20,6 @@ export interface Translations {
     u12Desc: string;
     u10Desc: string;
     u8Desc: string;
-    saburtaloName: string;
-    saburtaloAddr: string;
-    varketiliName: string;
-    varketiliAddr: string;
-    dinamoName: string;
-    dinamoAddr: string;
   };
   hero: {
     badge: string;
@@ -182,15 +176,9 @@ export const translations: Record<Language, Translations> = {
       u12Desc: '10 - 12 წლის ბავშვები · ტექნიკა & გუნდური თამაში',
       u10Desc: '8 - 10 წლის ბავშვები · მოტორიკა & სათამაშო უნარები',
       u8Desc: '6 - 8 წელი · პირველი ნაბიჯები ფეხბურთში',
-      saburtaloName: 'საბურთალოს კომპლექსი',
-      saburtaloAddr: 'უნივერსიტეტის ქ. #6',
-      varketiliName: 'ვარკეთილის ცენტრი',
-      varketiliAddr: 'ზემო პლატო, მე-2 მ/რ',
-      dinamoName: 'დინამოს ბაზა',
-      dinamoAddr: 'დიღმის საწვრთნელი ცენტრი',
     },
     hero: {
-      badge: 'მიღება 2026/2027 სეზონზე · 6-დან 16 წლამდე',
+      badge: 'მიღება 2026/2027 სეზონზე · 4-დან 15 წლამდე',
       titleStart: 'გახდი',
       titleHighlight: '„ტფილისის“',
       titleEnd: 'მომავალი',
@@ -204,17 +192,17 @@ export const translations: Record<Language, Translations> = {
       stat3Title: 'უსაფრთხოება',
       stat3Desc: 'ექიმის მუდმივი კონტროლი',
       liveBadge: 'მიმდინარეობს ვარჯიშები',
-      cardLocation: 'საბურთალოს & ვარკეთილის ფილიალები',
-      cardTitle: '2012-2019 წლიანების სავარჯიშო სესიები',
+      cardLocation: 'ვაზისუბნის, ვარკეთილის & ისნის ფილიალები',
+      cardTitle: '2012-2021 წლიანების სავარჯიშო სესიები',
       cardStat1Label: 'აღსაზრდელები',
       cardStat1Val: '250+ ბავშვი',
       cardStat2Label: 'ასაკობრივი ჯგუფი',
-      cardStat2Val: '6 ასაკობრივი გუნდი',
+      cardStat2Val: '8 ასაკობრივი გუნდი',
     },
     groups: {
       badge: 'ასაკობრივი ჯგუფები & განრიგი',
       title: 'იპოვე შენი გუნდი ასაკის მიხედვით',
-      subtitle: 'გაფილტრეთ ლოკაციის (საბურთალო, ვარკეთილი, დინამო) და დაბადების წლის მიხედვით. თითოეულ ჯგუფზე მუშაობენ გამოცდილი საბავშვო მწვრთნელები.',
+      subtitle: 'გაფილტრეთ ლოკაციის (ვაზისუბანი, ვარკეთილი, ისანი) და დაბადების წლის მიხედვით. თითოეულ ჯგუფზე მუშაობენ გამოცდილი საბავშვო მწვრთნელები.',
       filterLocation: 'ლოკაცია:',
       filterAges: 'წლიანები:',
       allLocations: 'ყველა ლოკაცია',
@@ -342,15 +330,9 @@ export const translations: Record<Language, Translations> = {
       u12Desc: '10 - 12 Years Old · Technique & Team Play',
       u10Desc: '8 - 10 Years Old · Motor Skills & Fundamentals',
       u8Desc: '6 - 8 Years Old · First Steps in Football',
-      saburtaloName: 'Saburtalo Complex',
-      saburtaloAddr: '6 University St, Tbilisi',
-      varketiliName: 'Varketili Centre',
-      varketiliAddr: 'Upper Plateau, 2nd M/D',
-      dinamoName: 'Dinamo Training Base',
-      dinamoAddr: 'Dighomi Training Centre',
     },
     hero: {
-      badge: 'Season 2026/2027 Admissions · Ages 6 to 16',
+      badge: 'Season 2026/2027 Admissions · Ages 4 to 15',
       titleStart: 'Become the',
       titleHighlight: '"Tfilisi"',
       titleEnd: 'Future',
@@ -364,17 +346,17 @@ export const translations: Record<Language, Translations> = {
       stat3Title: 'Safety First',
       stat3Desc: 'Certified Medical Staff',
       liveBadge: 'Training in Progress',
-      cardLocation: 'Saburtalo & Varketili Grounds',
-      cardTitle: '2012–2019 Youth Training Sessions',
+      cardLocation: 'Vazisubani, Varketili & Isani Grounds',
+      cardTitle: '2012–2021 Youth Training Sessions',
       cardStat1Label: 'Enrolled Players',
       cardStat1Val: '250+ Kids',
       cardStat2Label: 'Squads',
-      cardStat2Val: '6 Age Groups',
+      cardStat2Val: '8 Age Groups',
     },
     groups: {
       badge: 'Age Groups & Weekly Schedule',
       title: 'Find Your Squad by Age',
-      subtitle: 'Filter by training location (Saburtalo, Varketili, Dinamo) and birth year. Every group is coached by licensed youth specialists.',
+      subtitle: 'Filter by training location (Vazisubani, Varketili, Isani) and birth year. Every group is coached by licensed youth specialists.',
       filterLocation: 'Location:',
       filterAges: 'Birth Years:',
       allLocations: 'All Grounds',

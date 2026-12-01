@@ -71,7 +71,7 @@ export default function BookingModal({
         firstName,
         lastName,
         birthYear: Number(birthYear),
-        age: 2026 - Number(birthYear),
+        age: new Date().getFullYear() - Number(birthYear),
         position: 'ნახევარმცველი',
         jerseyNumber: Math.floor(7 + Math.random() * 15),
         groupId: targetGroup.id,

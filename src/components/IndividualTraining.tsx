@@ -19,8 +19,8 @@ interface IndividualTrainingProps {
 export default function IndividualTraining({ onBookCoach }: IndividualTrainingProps) {
   const { language, t } = useLanguage();
   const { coaches, locations } = useAcademy();
-  const [selectedCoachId, setSelectedCoachId] = useState<string>(coaches[0]?.id || 'c1');
-  const [selectedLocationId, setSelectedLocationId] = useState<string>(locations[0]?.id || 'saburtalo');
+  const [selectedCoachId, setSelectedCoachId] = useState<string>(coaches[0]?.id || 'c-giorgi-pirv');
+  const [selectedLocationId, setSelectedLocationId] = useState<string>(locations[0]?.id || 'vazissubani');
   const [selectedDay, setSelectedDay] = useState<string>('სამშაბათი & ხუთშაბათი');
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>('16:00 - 17:00');
   const [packageType, setPackageType] = useState<'monthly' | 'single'>('monthly');
@@ -44,9 +44,7 @@ export default function IndividualTraining({ onBookCoach }: IndividualTrainingPr
 
   const getCoachRole = (coach: Coach) => {
     if (language === 'ka') return coach.role;
-    if (coach.id === 'c1') return 'Head of Youth Development';
-    if (coach.id === 'c2') return 'Coordination & Agility Coach';
-    return 'Youth Goalkeeping Coach';
+    return 'Academy Coach';
   };
 
   const getCoachDays = (coach: Coach) => {
@@ -100,9 +98,13 @@ export default function IndividualTraining({ onBookCoach }: IndividualTrainingPr
                     >
                       <div>
                         <div className="flex items-center justify-between mb-2">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#061325] text-white">
-                            {coach.license}
-                          </span>
+                          {coach.license && coach.license !== '—' ? (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#061325] text-white">
+                              {coach.license}
+                            </span>
+                          ) : (
+                            <span />
+                          )}
                           {isSelected && (
                             <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
                           )}

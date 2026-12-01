@@ -187,12 +187,12 @@ export default function Navbar({ onOpenAuthModal }: NavbarProps) {
                       <div>
                         <div className="text-xs font-black text-slate-900">{currentUser.name}</div>
                         <div className="text-[10px] text-blue-600 font-bold uppercase">
-                          {currentUser.role === 'coach' ? 'მწვრთნელი / მენეჯერი' : 'აკადემიის წევრი'}
+                          {currentUser.role === 'admin' || currentUser.role === 'coach' ? 'მწვრთნელი / მენეჯერი' : 'აკადემიის წევრი'}
                         </div>
                       </div>
                     </div>
                     <Link
-                      href={currentUser.role === 'coach' ? '/admin' : '/portal'}
+                      href={currentUser.role === 'admin' || currentUser.role === 'coach' ? '/admin' : '/portal'}
                       onClick={() => setMobileMenuOpen(false)}
                       className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold"
                     >

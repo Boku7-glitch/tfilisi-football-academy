@@ -5,10 +5,11 @@ import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
 import AuthModal from '../../components/AuthModal';
 import { useLanguage } from '../../context/LanguageContext';
-import { staffData } from '../../data/mockData';
+import { useAcademy } from '../../context/AcademyContext';
 
 export default function StaffPage() {
   const { language } = useLanguage();
+  const { staff } = useAcademy();
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   return (
@@ -34,7 +35,7 @@ export default function StaffPage() {
         <section className="py-12 sm:py-16 bg-white">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-              {staffData.map((member) => (
+              {staff.map((member) => (
                 <div
                   key={member.id}
                   className="rounded-2xl border-2 border-slate-200 bg-white p-6 shadow-sm hover:border-blue-600 hover:shadow-xl transition-all flex flex-col justify-between"

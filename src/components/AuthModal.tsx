@@ -45,7 +45,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
   const [phone, setPhone] = useState('');
 
   // Member group selection
-  const [selectedGroupId, setSelectedGroupId] = useState(groups[0]?.id || 'grp-u12-saburtalo');
+  const [selectedGroupId, setSelectedGroupId] = useState(groups[0]?.id || 'vaz-u12');
 
   // Animation & UI states
   const [isRendered, setIsRendered] = useState(isOpen);
@@ -132,15 +132,17 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
 
     setIsLoading(true);
 
-    let activeRole = selectedRole;
+    let activeRole: 'parent' | 'coach' | 'admin' = selectedRole;
     let activeName = fullName;
+    let activePhone = phone;
+    let activeUid: string | undefined = undefined;
 
     // Firebase authentication if configured
     if (isFirebaseConfigured()) {
       if (authMode === 'signup') {
         const res = await firebaseService.signUp(email, password, {
           fullName,
-          role: selectedRole,
+          role: 'parent',
           phone
         });
         if (!res.success && !res.fallback) {
@@ -148,6 +150,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
           setIsLoading(false);
           return;
         }
+        if (res.user) activeUid = res.user.uid;
       } else {
         const res = await firebaseService.signIn(email, password);
         if (!res.success && !res.fallback) {
@@ -155,8 +158,13 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
           setIsLoading(false);
           return;
         }
+        if (res.user) activeUid = res.user.uid;
         if (res.profile) {
           if (res.profile.fullName) activeName = res.profile.fullName;
+          if (res.profile.phone) activePhone = res.profile.phone;
+          if (res.profile.role === 'admin' || res.profile.role === 'coach' || res.profile.role === 'parent') {
+            activeRole = res.profile.role;
+          }
         }
       }
     } else {
@@ -180,7 +188,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
         firstName: memberFirst,
         lastName: memberLast,
         birthYear: parsedYear,
-        age: 2026 - parsedYear,
+        age: new Date().getFullYear() - parsedYear,
         position: 'განსაზღვრის პროცესში',
         jerseyNumber: 0,
         groupId: selectedGroup.id,
@@ -190,7 +198,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
         locationId: selectedGroup.locationId,
         locationName: selectedGroup.locationName,
         parentName: activeName,
-        parentPhone: phone,
+        parentPhone: activePhone,
         parentEmail: email,
         isIndividualTraining: false,
         monthlyFee: selectedGroup.monthlyFee,
@@ -205,16 +213,13 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
         ...newPlayerData
       });
       createdChildId = createdPlayer.id;
-
-      if (isFirebaseConfigured()) {
-        firebaseService.savePlayer(newPlayerData).catch(console.error);
-      }
     }
 
     loginAs(activeRole, {
-      name: activeName || (activeRole === 'coach' ? 'მწვრთნელი / მენეჯერი' : 'აკადემიის წევრი'),
+      ...(activeUid ? { id: activeUid } : {}),
+      name: activeName || (activeRole === 'coach' || activeRole === 'admin' ? 'მწვრთნელი / მენეჯერი' : 'აკადემიის წევრი'),
       email: email,
-      phone: phone,
+      phone: activePhone,
       assignedPlayerId: createdChildId
     });
 
@@ -223,7 +228,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
 
     setTimeout(() => {
       setIsClosing(true);
-      if (activeRole === 'coach') {
+      if (activeRole === 'coach' || activeRole === 'admin') {
         router.push('/admin');
       } else {
         router.push('/portal');

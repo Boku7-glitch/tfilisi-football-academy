@@ -5,10 +5,16 @@ import {
   LocationItem,
   NewsItem,
   Coach,
+  StaffMember,
+  TeamGroup,
   locationsData as initialLocationsData,
   coachesData as initialCoachesData,
+  staffData as initialStaffData,
   newsData as initialNewsData,
+  teamGroupsData as initialTeamGroupsData,
 } from '../data/mockData';
+import { catalogService, firebaseService } from '../lib/firebase/service';
+import { isFirebaseConfigured } from '../lib/firebase/config';
 
 export type UserRole = 'admin' | 'coach' | 'parent' | 'guest';
 
@@ -115,6 +121,7 @@ interface AcademyContextType {
   billingRecords: BillingRecord[];
   news: NewsItem[];
   coaches: Coach[];
+  staff: StaffMember[];
   locations: LocationItem[];
   // Auth actions
   loginAs: (role: UserRole, customUser?: Partial<AuthUser>) => void;
@@ -146,347 +153,127 @@ interface AcademyContextType {
   deleteGroup: (id: string) => void;
 }
 
+const GEORGIAN_MONTHS = [
+  'იანვარი',
+  'თებერვალი',
+  'მარტი',
+  'აპრილი',
+  'მაისი',
+  'ივნისი',
+  'ივლისი',
+  'აგვისტო',
+  'სექტემბერი',
+  'ოქტომბერი',
+  'ნოემბერი',
+  'დეკემბერი',
+];
+
+export function getCurrentBillingPeriod() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const monthIdx = now.getMonth();
+  const month = GEORGIAN_MONTHS[monthIdx] || 'დეკემბერი';
+  const paddedMonth = String(monthIdx + 1).padStart(2, '0');
+  return {
+    month,
+    year,
+    dueDate: `${year}-${paddedMonth}-25`,
+  };
+}
+
 const STORAGE_KEYS = {
   USER: 'tfilisi_auth_user',
-  PLAYERS: 'tfilisi_players_v4',
-  GROUPS: 'tfilisi_groups_v4',
-  MATCHES: 'tfilisi_matches_v4',
-  BILLING: 'tfilisi_billing_v4',
-  NEWS: 'tfilisi_news_v4',
-  COACHES: 'tfilisi_coaches_v4',
-  LOCATIONS: 'tfilisi_locations_v4',
+  PLAYERS: 'tfilisi_players_v5',
+  GROUPS: 'tfilisi_groups_v5',
+  MATCHES: 'tfilisi_matches_v5',
+  BILLING: 'tfilisi_billing_v5',
+  NEWS: 'tfilisi_news_v5',
+  COACHES: 'tfilisi_coaches_v5',
+  STAFF: 'tfilisi_staff_v5',
+  LOCATIONS: 'tfilisi_locations_v5',
 };
 
-// Unified Initial Seed Groups (Vazissubani, Varketili-105, Varketili-Seselia, Isani)
-const INITIAL_GROUPS: AcademyGroup[] = [
-  // ===== ვაზისუბანი =====
-  {
-    id: 'grp-vaz-u5',
-    name: 'ვაზისუბანი U-5',
-    category: 'U-5',
-    ageRange: '4 - 5 წელი',
-    birthYears: '2021',
-    coachId: 'c-nika-pant',
-    coachName: 'ნიკა ფანცულაია / ტაზო ვახანია',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '—',
-    pitch: 'მინი სტადიონი',
-    intensity: 'საფეხბურთო საწყისი ეტაპი',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vaz-u6',
-    name: 'ვაზისუბანი U-6',
-    category: 'U-6',
-    ageRange: '5 - 6 წელი',
-    birthYears: '2020',
-    coachId: 'c-nika-pant',
-    coachName: 'ნიკა ფანცულაია / ტაზო ვახანია',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '—',
-    pitch: 'მინი სტადიონი',
-    intensity: 'საფეხბურთო საწყისი ეტაპი',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vaz-u7-17',
-    name: 'ვაზისუბანი U-7',
-    category: 'U-7',
-    ageRange: '6 - 7 წელი',
-    birthYears: '2019',
-    coachId: 'c-tazo-iash',
-    coachName: 'თაზო იაშვილი / ირაკლი ყაველაშვილი',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'სამშაბათი, ხუთშაბათი, შაბათი',
-    hours: '17:00',
-    pitch: 'მინი სტადიონი',
-    intensity: 'ბურთის ფლობა & კოორდინაცია',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vaz-u8-18',
-    name: 'ვაზისუბანი U-8',
-    category: 'U-8',
-    ageRange: '7 - 8 წელი',
-    birthYears: '2018',
-    coachId: 'c-tazo-iash',
-    coachName: 'თაზო იაშვილი / ირაკლი ყაველაშვილი',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'სამშაბათი, ხუთშაბათი, შაბათი',
-    hours: '18:00',
-    pitch: 'მინი სტადიონი',
-    intensity: 'ბურთის ფლობა & თამაშის სიხარული',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vaz-u9',
-    name: 'ვაზისუბანი U-9',
-    category: 'U-9',
-    ageRange: '8 - 9 წელი',
-    birthYears: '2017',
-    coachId: 'c-lado-kak',
-    coachName: 'ლადო კაკაურიძე / ლაშა ღოთვაძე',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '—',
-    pitch: 'მინი სტადიონი',
-    intensity: 'ტაქტიკური განვითარება',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vaz-u10-1',
-    name: 'ვაზისუბანი U-10 (1-ლი გუნდი)',
-    category: 'U-10',
-    ageRange: '9 - 10 წელი',
-    birthYears: '2016',
-    coachId: 'c-vache-alk',
-    coachName: 'ვაჩე ალქაიძე / ილია გორდაძე',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '—',
-    pitch: 'მინი სტადიონი',
-    intensity: 'ტექნიკა & პოზიციური თამაში',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vaz-u10-2',
-    name: 'ვაზისუბანი U-10 (მე-2 გუნდი)',
-    category: 'U-10',
-    ageRange: '9 - 10 წელი',
-    birthYears: '2016',
-    coachId: 'c-vache-alk',
-    coachName: 'ვაჩე ალქაიძე / ილია გორდაძე',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '—',
-    pitch: 'მინი სტადიონი',
-    intensity: 'ტექნიკა & კოლექტიური თამაში',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vaz-u11-1',
-    name: 'ვაზისუბანი U-11 (1-ლი გუნდი)',
-    category: 'U-11',
-    ageRange: '10 - 11 წელი',
-    birthYears: '2015',
-    coachId: 'c-kato-job',
-    coachName: 'კატო ჯობლიძე / ლაშა ხომასურიძე',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '—',
-    pitch: 'მინი სტადიონი',
-    intensity: 'ტაქტიკური ფუძემდებლები',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vaz-u11-2',
-    name: 'ვაზისუბანი U-11 (მე-2 გუნდი)',
-    category: 'U-11',
-    ageRange: '10 - 11 წელი',
-    birthYears: '2015',
-    coachId: 'c-kato-job',
-    coachName: 'კატო ჯობლიძე / ლაშა ხომასურიძე',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '—',
-    pitch: 'მინი სტადიონი',
-    intensity: 'ტაქტიკა & გუნდური განვითარება',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vaz-u12',
-    name: 'ვაზისუბანი U-12',
-    category: 'U-12',
-    ageRange: '11 - 12 წელი',
-    birthYears: '2014',
-    coachId: 'c-niko-pant',
-    coachName: 'ნიკოლოზ ფანცულაია / ილია გორდაძე',
-    coachRole: 'მწვრთნელები',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '—',
-    pitch: 'მინი სტადიონი',
-    intensity: 'სრული ტაქტიკური სისტემა',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  // ===== ვარკეთილი (105-ე სკოლა) =====
-  {
-    id: 'grp-vark105-u7',
-    name: 'ვარკეთილი U-7',
-    category: 'U-7',
-    ageRange: '6 - 7 წელი',
-    birthYears: '2019',
-    coachId: 'c-vark-tbc',
-    coachName: 'შემოგვეწევა',
-    coachRole: 'მწვრთნელი',
-    locationId: 'varketili-105',
-    locationName: 'ვარკეთილი (105-ე სკოლა)',
-    days: 'სამშაბათი, ხუთშაბათი, შაბათი',
-    hours: '17:00',
-    pitch: 'მინი სტადიონი',
-    intensity: 'ბურთის ფლობა & კოორდინაცია',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-vark105-u8',
-    name: 'ვარკეთილი U-8',
-    category: 'U-8',
-    ageRange: '7 - 8 წელი',
-    birthYears: '2018 - 2019',
-    coachId: 'c-vark-tbc',
-    coachName: 'შემოგვეწევა',
-    coachRole: 'მწვრთნელი',
-    locationId: 'varketili-105',
-    locationName: 'ვარკეთილი (105-ე სკოლა)',
-    days: 'სამშაბათი, ხუთშაბათი, შაბათი',
-    hours: '18:00',
-    pitch: 'მინი სტადიონი',
-    intensity: 'ბურთის ფლობა & თამაშის სიხარული',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  // ===== ვარკეთილი სესელია (მრავალფუნქციური) =====
-  {
-    id: 'grp-seselia-all',
-    name: 'ვარკეთილი (ყველა ასაკობრივი ჯგუფი)',
-    category: 'ყველა ასაკი',
-    ageRange: '4 - 14 წელი',
-    birthYears: '2012 - 2021',
-    coachId: 'c-giorgi-pirv',
-    coachName: 'გიორგი პირველი',
-    coachRole: 'ორივე ასაკობრივ ჯგუფში',
-    locationId: 'varketili-seselia',
-    locationName: 'ვარკეთილი, სესილია თაყაიშვილის ქუჩა 26',
-    days: 'ორშაბათი - შაბათი',
-    hours: '—',
-    pitch: '1 სტადიონი (9x9)',
-    intensity: 'ყველა ასაკობრივი ჯგუფი',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 30,
-  },
-  // ===== ისანი =====
-  {
-    id: 'grp-isani-u5u6',
-    name: 'ისანი U-5 / U-6',
-    category: 'U-5 / U-6',
-    ageRange: '4 - 6 წელი',
-    birthYears: '2020 - 2021',
-    coachId: 'c-giorgi-melq',
-    coachName: 'გიორგი მელქაძე',
-    coachRole: 'მწვრთნელი',
-    locationId: 'isani',
-    locationName: 'ისანი, 5 დეკემბერი, მანავის ქუჩა',
-    days: 'სამშაბათი, ხუთშაბათი',
-    hours: '17:00',
-    pitch: '1 სტადიონი (9x9)',
-    intensity: 'საფეხბურთო საწყისი ეტაპი',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-isani-u7u8',
-    name: 'ისანი U-7 / U-8',
-    category: 'U-7 / U-8',
-    ageRange: '6 - 8 წელი',
-    birthYears: '2018 - 2019',
-    coachId: 'c-giorgi-melq',
-    coachName: 'გიორგი მელქაძე',
-    coachRole: 'მწვრთნელი',
-    locationId: 'isani',
-    locationName: 'ისანი, 5 დეკემბერი, მანავის ქუჩა',
-    days: 'სამშაბათი, ხუთშაბათი',
-    hours: '18:00',
-    pitch: '1 სტადიონი (9x9)',
-    intensity: 'ბურთის ფლობა & კოორდინაცია',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-isani-u9u10u11-a',
-    name: 'ისანი U-9 / U-10 / U-11 (დილის ჯგუფი)',
-    category: 'U-9 / U-10 / U-11',
-    ageRange: '8 - 11 წელი',
-    birthYears: '2015 - 2017',
-    coachId: 'c-giorgi-melq',
-    coachName: 'გიორგი მელქაძე',
-    coachRole: 'მწვრთნელი',
-    locationId: 'isani',
-    locationName: 'ისანი, 5 დეკემბერი, მანავის ქუჩა',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '09:00',
-    pitch: '1 სტადიონი (9x9)',
-    intensity: 'ტექნიკა & ტაქტიკური განვითარება',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-  {
-    id: 'grp-isani-u9u10u11-b',
-    name: 'ისანი U-9 / U-10 / U-11 (შუადღის ჯგუფი)',
-    category: 'U-9 / U-10 / U-11',
-    ageRange: '8 - 11 წელი',
-    birthYears: '2015 - 2017',
-    coachId: 'c-giorgi-melq',
-    coachName: 'გიორგი მელქაძე',
-    coachRole: 'მწვრთნელი',
-    locationId: 'isani',
-    locationName: 'ისანი, 5 დეკემბერი, მანავის ქუჩა',
-    days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
-    hours: '10:00',
-    pitch: '1 სტადიონი (9x9)',
-    intensity: 'ტაქტიკა & გუნდური თამაში',
-    monthlyFee: 150,
-    studentCount: 0,
-    maxCapacity: 20,
-  },
-];
+const LEGACY_GROUP_ID_MAP: Record<string, string> = {
+  'grp-vaz-u5': 'vaz-u5',
+  'grp-vaz-u6': 'vaz-u6',
+  'grp-vaz-u7-17': 'vaz-u7',
+  'grp-vaz-u8-18': 'vaz-u8',
+  'grp-vaz-u9': 'vaz-u9',
+  'grp-vaz-u10-1': 'vaz-u10-1',
+  'grp-vaz-u10-2': 'vaz-u10-2',
+  'grp-vaz-u11-1': 'vaz-u11-1',
+  'grp-vaz-u11-2': 'vaz-u11-2',
+  'grp-vaz-u12': 'vaz-u12',
+  'grp-vark105-u7': 'vark105-u7',
+  'grp-vark105-u8': 'vark105-u8',
+  'grp-seselia-all': 'seselia-all',
+  'grp-isani-u5u6': 'isani-u5',
+  'grp-isani-u7u8': 'isani-u7u8',
+  'grp-isani-u9u10u11-a': 'isani-u9u10u11',
+  'grp-isani-u9u10u11-b': 'isani-u9u10u11-b',
+  'grp-u12-saburtalo': 'vaz-u12',
+};
+
+function normalizeGroupId(groupId: string): string {
+  return LEGACY_GROUP_ID_MAP[groupId] || groupId;
+}
+
+function sanitizeCoachText(text: string): string {
+  return text
+    .replaceAll('ვაჩე ალქაიძე', 'ვაჩე ალფაიძე')
+    .replaceAll('კატო ჯობლიძე', 'ტატო ჯოგლიძე');
+}
+
+function mapTeamGroupsToAcademyGroups(
+  teamGroups: (TeamGroup | AcademyGroup)[],
+  locations: LocationItem[],
+  coaches: Coach[]
+): AcademyGroup[] {
+  return teamGroups.map((raw) => {
+    const loc = locations.find((l) => l.id === raw.locationId);
+    const coachText = sanitizeCoachText(
+      'coachName' in raw && raw.coachName ? raw.coachName : ('coach' in raw ? raw.coach : '')
+    );
+    const primaryCoachName = coachText.split('/')[0]?.trim() || '';
+    const matchedCoach = coaches.find(
+      (c) => c.name === primaryCoachName || coachText.includes(c.name)
+    );
+    const locationName =
+      ('locationName' in raw && raw.locationName) ||
+      (loc ? `${loc.name} (${loc.address})` : raw.locationId);
+
+    return {
+      id: raw.id,
+      name: raw.name,
+      category: raw.category,
+      ageRange: raw.ageRange,
+      birthYears: raw.birthYears,
+      coachId: ('coachId' in raw && raw.coachId) || matchedCoach?.id || '',
+      coachName: coachText,
+      coachRole: raw.coachRole,
+      locationId: raw.locationId,
+      locationName,
+      days: raw.days,
+      hours: raw.hours,
+      pitch: raw.pitch,
+      intensity: raw.intensity,
+      monthlyFee: raw.monthlyFee,
+      studentCount: 'studentCount' in raw ? raw.studentCount : 0,
+      maxCapacity:
+        'maxCapacity' in raw
+          ? raw.maxCapacity
+          : raw.locationId === 'varketili-seselia'
+          ? 30
+          : 20,
+    };
+  });
+}
+
+const INITIAL_GROUPS: AcademyGroup[] = mapTeamGroupsToAcademyGroups(
+  initialTeamGroupsData,
+  initialLocationsData,
+  initialCoachesData
+);
 
 const INITIAL_PLAYERS: Player[] = [
   {
@@ -497,7 +284,7 @@ const INITIAL_PLAYERS: Player[] = [
     age: 12,
     position: 'შემტევი ნახევარმცველი',
     jerseyNumber: 10,
-    groupId: 'grp-vaz-u12',
+    groupId: 'vaz-u12',
     groupName: 'ვაზისუბანი U-12',
     coachId: 'c-niko-pant',
     coachName: 'ნიკოლოზ ფანცულაია / ილია გორდაძე',
@@ -521,10 +308,10 @@ const INITIAL_PLAYERS: Player[] = [
     age: 10,
     position: 'ცენტრალური მცველი',
     jerseyNumber: 4,
-    groupId: 'grp-vaz-u10-1',
+    groupId: 'vaz-u10-1',
     groupName: 'ვაზისუბანი U-10 (1-ლი გუნდი)',
     coachId: 'c-vache-alk',
-    coachName: 'ვაჩე ალქაიძე / ილია გორდაძე',
+    coachName: 'ვაჩე ალფაიძე / ილია გორდაძე',
     locationId: 'vazissubani',
     locationName: 'ვაზისუბანი (172-ე სკოლა)',
     parentName: 'ნინო მაისურაძე',
@@ -546,8 +333,8 @@ const INITIAL_PLAYERS: Player[] = [
     age: 10,
     position: 'თავდამსხმელი',
     jerseyNumber: 9,
-    groupId: 'grp-isani-u9u10u11-a',
-    groupName: 'ისანი U-9 / U-10 / U-11 (დილის ჯგუფი)',
+    groupId: 'isani-u9u10u11',
+    groupName: 'ისანი U-9 / U-10 / U-11 (1-ლი ნაკადი)',
     coachId: 'c-giorgi-melq',
     coachName: 'გიორგი მელქაძე',
     locationId: 'isani',
@@ -570,7 +357,7 @@ const INITIAL_PLAYERS: Player[] = [
     age: 7,
     position: 'მეკარე',
     jerseyNumber: 1,
-    groupId: 'grp-vark105-u7',
+    groupId: 'vark105-u7',
     groupName: 'ვარკეთილი U-7',
     coachId: 'c-vark-tbc',
     coachName: 'შემოგვეწევა',
@@ -595,7 +382,7 @@ const INITIAL_PLAYERS: Player[] = [
     age: 8,
     position: 'ფლანგის შემტევი',
     jerseyNumber: 7,
-    groupId: 'grp-vaz-u8-18',
+    groupId: 'vaz-u8',
     groupName: 'ვაზისუბანი U-8',
     coachId: 'c-tazo-iash',
     coachName: 'თაზო იაშვილი / ირაკლი ყაველაშვილი',
@@ -619,10 +406,10 @@ const INITIAL_PLAYERS: Player[] = [
     age: 11,
     position: 'საყრდენი ნახევარმცველი',
     jerseyNumber: 6,
-    groupId: 'grp-vaz-u11-1',
+    groupId: 'vaz-u11-1',
     groupName: 'ვაზისუბანი U-11 (1-ლი გუნდი)',
     coachId: 'c-kato-job',
-    coachName: 'კატო ჯობლიძე / ლაშა ხომასურიძე',
+    coachName: 'ტატო ჯოგლიძე / ლაშა ხომასურიძე',
     locationId: 'vazissubani',
     locationName: 'ვაზისუბანი (172-ე სკოლა)',
     parentName: 'ეკა ჩხეიძე',
@@ -640,7 +427,7 @@ const INITIAL_PLAYERS: Player[] = [
 const INITIAL_MATCHES: MatchEvent[] = [
   {
     id: 'match-01',
-    groupId: 'grp-vaz-u12',
+    groupId: 'vaz-u12',
     groupName: 'ვაზისუბანი U-12',
     type: 'tournament',
     title: 'ტფილისის შემოდგომის თასი - 1/4 ფინალი',
@@ -654,8 +441,8 @@ const INITIAL_MATCHES: MatchEvent[] = [
   },
   {
     id: 'match-02',
-    groupId: 'grp-isani-u9u10u11-a',
-    groupName: 'ისანი U-9 / U-10 / U-11 (დილის ჯგუფი)',
+    groupId: 'isani-u9u10u11',
+    groupName: 'ისანი U-9 / U-10 / U-11 (1-ლი ნაკადი)',
     type: 'match',
     title: 'საბავშვო ლიგა - ტური 8',
     opponent: 'საბურთალო U-11',
@@ -668,7 +455,7 @@ const INITIAL_MATCHES: MatchEvent[] = [
   },
   {
     id: 'match-03',
-    groupId: 'grp-vaz-u10-1',
+    groupId: 'vaz-u10-1',
     groupName: 'ვაზისუბანი U-10 (1-ლი გუნდი)',
     type: 'friendly',
     title: 'საკონტროლო ამხანაგური მატჩი',
@@ -733,7 +520,7 @@ const INITIAL_BILLING: BillingRecord[] = [
     id: 'bill-03',
     playerId: 'pl-03',
     playerName: 'ალექსანდრე კალანდაძე',
-    groupName: 'ისანი U-9 / U-10 / U-11 (დილის ჯგუფი)',
+    groupName: 'ისანი U-9 / U-10 / U-11 (1-ლი ნაკადი)',
     month: 'ოქტომბერი',
     year: 2026,
     amount: 150,
@@ -799,66 +586,92 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const [billingRecords, setBillingRecords] = useState<BillingRecord[]>(INITIAL_BILLING);
   const [news, setNews] = useState<NewsItem[]>(initialNewsData);
   const [coaches, setCoaches] = useState<Coach[]>(initialCoachesData);
+  const [staff, setStaff] = useState<StaffMember[]>(initialStaffData);
   const [locations, setLocations] = useState<LocationItem[]>(initialLocationsData);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Load from localStorage on client mount
+  // Load from localStorage & hydrate catalog from Firestore on client mount
   useEffect(() => {
+    let isMounted = true;
+
+    const migratePlayer = (p: Player): Player => {
+      const base =
+        !p.id.startsWith('pl-0') &&
+        (!p.createdAt || (p.jerseyNumber === 10 && p.position === 'ნახევარმცველი' && p.medicalClearance === true))
+          ? {
+              ...p,
+              jerseyNumber: 0,
+              position: 'განსაზღვრის პროცესში',
+              medicalClearance: false,
+              createdAt: p.createdAt || Date.now(),
+            }
+          : p;
+
+      return {
+        ...base,
+        groupId: normalizeGroupId(base.groupId),
+        coachName: sanitizeCoachText(base.coachName || ''),
+      };
+    };
+
     try {
-      // Clean up legacy keys from previous development iterations
+      // Clean up legacy v2/v3 keys and migrate v4 user-created data once
       const legacyKeys = [
-        'tfilisi_players_v2',
-        'tfilisi_groups_v2',
-        'tfilisi_matches_v2',
-        'tfilisi_billing_v2',
-        'tfilisi_news_v2',
-        'tfilisi_coaches_v2',
-        'tfilisi_locations_v2',
-        'tfilisi_players_v3',
-        'tfilisi_groups_v3',
-        'tfilisi_matches_v3',
-        'tfilisi_billing_v3',
-        'tfilisi_news_v3',
-        'tfilisi_coaches_v3',
-        'tfilisi_locations_v3',
+        'tfilisi_players_v2', 'tfilisi_groups_v2', 'tfilisi_matches_v2',
+        'tfilisi_billing_v2', 'tfilisi_news_v2', 'tfilisi_coaches_v2', 'tfilisi_locations_v2',
+        'tfilisi_players_v3', 'tfilisi_groups_v3', 'tfilisi_matches_v3',
+        'tfilisi_billing_v3', 'tfilisi_news_v3', 'tfilisi_coaches_v3', 'tfilisi_locations_v3',
       ];
-      legacyKeys.forEach(k => {
+      legacyKeys.forEach((k) => {
         try { localStorage.removeItem(k); } catch {}
       });
 
       const storedUser = localStorage.getItem(STORAGE_KEYS.USER);
       if (storedUser) setCurrentUser(JSON.parse(storedUser));
 
-      const storedPlayers = localStorage.getItem(STORAGE_KEYS.PLAYERS);
-      if (storedPlayers) {
-        const parsedPlayers: Player[] = JSON.parse(storedPlayers);
-        const migratedPlayers = parsedPlayers.map(p => {
-          // Migrate user-created players that had old auto-assigned defaults in localStorage
-          if (
-            !p.id.startsWith('pl-0') &&
-            (!p.createdAt || (p.jerseyNumber === 10 && p.position === 'ნახევარმცველი' && p.medicalClearance === true))
-          ) {
-            return {
-              ...p,
-              jerseyNumber: 0,
-              position: 'განსაზღვრის პროცესში',
-              medicalClearance: false,
-              createdAt: p.createdAt || Date.now(),
-            };
-          }
-          return p;
-        });
-        setPlayers(migratedPlayers);
+      // Players: prefer v5, otherwise migrate user-created records from v4 while keeping fresh seed records
+      const storedPlayersV5 = localStorage.getItem(STORAGE_KEYS.PLAYERS);
+      if (storedPlayersV5) {
+        const parsed: Player[] = JSON.parse(storedPlayersV5);
+        setPlayers(parsed.map(migratePlayer));
+      } else {
+        const legacyV4 = localStorage.getItem('tfilisi_players_v4');
+        if (legacyV4) {
+          const parsedV4: Player[] = JSON.parse(legacyV4);
+          const userPlayers = parsedV4.filter((p) => !p.id.startsWith('pl-0')).map(migratePlayer);
+          setPlayers([...userPlayers, ...INITIAL_PLAYERS]);
+        }
+      }
+
+      const storedMatchesV5 = localStorage.getItem(STORAGE_KEYS.MATCHES);
+      if (storedMatchesV5) {
+        const parsed: MatchEvent[] = JSON.parse(storedMatchesV5);
+        setMatchEvents(parsed.map((m) => ({ ...m, groupId: normalizeGroupId(m.groupId) })));
+      } else {
+        const legacyMatchesV4 = localStorage.getItem('tfilisi_matches_v4');
+        if (legacyMatchesV4) {
+          const parsedV4: MatchEvent[] = JSON.parse(legacyMatchesV4);
+          const userMatches = parsedV4
+            .filter((m) => !m.id.startsWith('match-0'))
+            .map((m) => ({ ...m, groupId: normalizeGroupId(m.groupId) }));
+          setMatchEvents([...userMatches, ...INITIAL_MATCHES]);
+        }
+      }
+
+      const storedBillingV5 = localStorage.getItem(STORAGE_KEYS.BILLING);
+      if (storedBillingV5) {
+        setBillingRecords(JSON.parse(storedBillingV5));
+      } else {
+        const legacyBillingV4 = localStorage.getItem('tfilisi_billing_v4');
+        if (legacyBillingV4) {
+          const parsedV4: BillingRecord[] = JSON.parse(legacyBillingV4);
+          const userBills = parsedV4.filter((b) => !b.id.startsWith('bill-0'));
+          setBillingRecords([...userBills, ...INITIAL_BILLING]);
+        }
       }
 
       const storedGroups = localStorage.getItem(STORAGE_KEYS.GROUPS);
       if (storedGroups) setGroups(JSON.parse(storedGroups));
-
-      const storedMatches = localStorage.getItem(STORAGE_KEYS.MATCHES);
-      if (storedMatches) setMatchEvents(JSON.parse(storedMatches));
-
-      const storedBilling = localStorage.getItem(STORAGE_KEYS.BILLING);
-      if (storedBilling) setBillingRecords(JSON.parse(storedBilling));
 
       const storedNews = localStorage.getItem(STORAGE_KEYS.NEWS);
       if (storedNews) setNews(JSON.parse(storedNews));
@@ -866,13 +679,109 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       const storedCoaches = localStorage.getItem(STORAGE_KEYS.COACHES);
       if (storedCoaches) setCoaches(JSON.parse(storedCoaches));
 
+      const storedStaff = localStorage.getItem(STORAGE_KEYS.STAFF);
+      if (storedStaff) setStaff(JSON.parse(storedStaff));
+
       const storedLocations = localStorage.getItem(STORAGE_KEYS.LOCATIONS);
       if (storedLocations) setLocations(JSON.parse(storedLocations));
+
+      // Remove old v4 keys after migration
+      [
+        'tfilisi_players_v4', 'tfilisi_groups_v4', 'tfilisi_matches_v4',
+        'tfilisi_billing_v4', 'tfilisi_news_v4', 'tfilisi_coaches_v4', 'tfilisi_locations_v4',
+      ].forEach((k) => {
+        try { localStorage.removeItem(k); } catch {}
+      });
     } catch (e) {
       console.error('Error loading academy state from localStorage', e);
     } finally {
       setIsLoaded(true);
     }
+
+    // Hydrate public catalog from Firestore (falls back to mockData when empty/offline)
+    if (isFirebaseConfigured()) {
+      Promise.all([
+        catalogService.getLocations(),
+        catalogService.getCoaches(),
+        catalogService.getStaff(),
+        catalogService.getNews(),
+        catalogService.getTeamGroups(),
+      ])
+        .then(([fbLocations, fbCoaches, fbStaff, fbNews, fbGroups]) => {
+          if (!isMounted) return;
+          setLocations(fbLocations);
+          setCoaches(fbCoaches);
+          setStaff(fbStaff);
+          setNews(fbNews);
+          setGroups(mapTeamGroupsToAcademyGroups(fbGroups, fbLocations, fbCoaches));
+        })
+        .catch((err) => {
+          console.warn('Firestore catalog hydration skipped:', err);
+        });
+    }
+
+    // Sync Firebase Auth state & protected operational collections when signed in
+    const unsubscribeAuth = firebaseService.onAuthStateChanged(async (fbUser) => {
+      if (!isMounted || !fbUser) return;
+
+      const profile = await firebaseService.getUserProfile(fbUser.uid);
+      const role: UserRole =
+        profile?.role === 'admin' || profile?.role === 'coach' || profile?.role === 'parent'
+          ? profile.role
+          : 'parent';
+      const displayName = profile?.fullName || fbUser.displayName || (role === 'coach' ? 'მწვრთნელი' : 'აკადემიის წევრი');
+
+      setCurrentUser((prev) => ({
+        id: fbUser.uid,
+        name: displayName,
+        email: fbUser.email || prev?.email || '',
+        role,
+        phone: profile?.phone || prev?.phone || '',
+        avatar: displayName.substring(0, 2).toUpperCase(),
+        assignedPlayerId: prev?.assignedPlayerId,
+        assignedGroupId: role === 'coach' ? (prev?.assignedGroupId || 'vaz-u12') : undefined,
+      }));
+
+      // Fetch operational collections from Firestore if available
+      if (role === 'admin' || role === 'coach') {
+        const [fbPlayers, fbMatches, fbBilling] = await Promise.all([
+          firebaseService.fetchCollection<Player>('players'),
+          firebaseService.fetchCollection<MatchEvent>('matchEvents'),
+          firebaseService.fetchCollection<BillingRecord>('billingRecords'),
+        ]);
+        if (!isMounted) return;
+        if (fbPlayers && fbPlayers.length > 0) setPlayers(fbPlayers.map(migratePlayer));
+        if (fbMatches && fbMatches.length > 0) setMatchEvents(fbMatches);
+        if (fbBilling && fbBilling.length > 0) setBillingRecords(fbBilling);
+      } else if (fbUser.email) {
+        const [parentPlayers, fbMatches, fbBilling] = await Promise.all([
+          firebaseService.getPlayersForParent(fbUser.email),
+          firebaseService.fetchCollection<MatchEvent>('matchEvents'),
+          firebaseService.fetchCollection<BillingRecord>('billingRecords'),
+        ]);
+        if (!isMounted) return;
+        if (parentPlayers.length > 0) {
+          setPlayers((prev) => {
+            const existingIds = new Set(prev.map((p) => p.id));
+            const merged = [...prev];
+            for (const p of parentPlayers as Player[]) {
+              const normalized = migratePlayer(p);
+              if (!existingIds.has(normalized.id)) {
+                merged.unshift(normalized);
+              }
+            }
+            return merged;
+          });
+        }
+        if (fbMatches && fbMatches.length > 0) setMatchEvents(fbMatches);
+        if (fbBilling && fbBilling.length > 0) setBillingRecords(fbBilling);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribeAuth();
+    };
   }, []);
 
   // Save changes to localStorage
@@ -890,11 +799,12 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEYS.BILLING, JSON.stringify(billingRecords));
       localStorage.setItem(STORAGE_KEYS.NEWS, JSON.stringify(news));
       localStorage.setItem(STORAGE_KEYS.COACHES, JSON.stringify(coaches));
+      localStorage.setItem(STORAGE_KEYS.STAFF, JSON.stringify(staff));
       localStorage.setItem(STORAGE_KEYS.LOCATIONS, JSON.stringify(locations));
     } catch (e) {
       console.error('Error saving academy state to localStorage', e);
     }
-  }, [currentUser, players, groups, matchEvents, billingRecords, news, coaches, locations, isLoaded]);
+  }, [currentUser, players, groups, matchEvents, billingRecords, news, coaches, staff, locations, isLoaded]);
 
   // Auth actions
   const loginAs = (role: UserRole, customUser?: Partial<AuthUser>) => {
@@ -907,7 +817,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       phone: customUser?.phone || '',
       avatar: (customUser?.name || defaultName).substring(0, 2).toUpperCase(),
       assignedPlayerId: customUser?.assignedPlayerId || undefined,
-      assignedGroupId: role === 'coach' ? (customUser?.assignedGroupId || 'grp-u12-saburtalo') : undefined,
+      assignedGroupId: role === 'coach' ? (customUser?.assignedGroupId || groups[0]?.id || 'vaz-u12') : undefined,
       ...customUser,
     };
 
@@ -916,6 +826,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     setCurrentUser(null);
+    firebaseService.signOut().catch(console.warn);
   };
 
   // Match scheduling actions
@@ -927,14 +838,17 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       createdAt: Date.now(),
     };
     setMatchEvents(prev => [newMatch, ...prev]);
+    firebaseService.saveDocument('matchEvents', newMatch.id, newMatch);
   };
 
   const updateMatchEvent = (id: string, updates: Partial<MatchEvent>) => {
     setMatchEvents(prev => prev.map(m => (m.id === id ? { ...m, ...updates } : m)));
+    firebaseService.saveDocument('matchEvents', id, updates);
   };
 
   const deleteMatchEvent = (id: string) => {
     setMatchEvents(prev => prev.filter(m => m.id !== id));
+    firebaseService.deleteDocument('matchEvents', id);
   };
 
   // Player actions
@@ -942,6 +856,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     const playerId = playerData.id || `pl-${Date.now()}`;
     const todayStr = new Date().toISOString().split('T')[0];
     const isPaid = playerData.paymentStatus === 'paid';
+    const period = getCurrentBillingPeriod();
 
     const newPlayer: Player = {
       ...playerData,
@@ -950,25 +865,28 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       lastPaymentDate: isPaid ? todayStr : playerData.lastPaymentDate,
     };
     setPlayers(prev => [newPlayer, ...prev]);
+    firebaseService.saveDocument('players', newPlayer.id, newPlayer);
 
-    // Also create initial billing record
+    // Also create initial billing record for current billing period
+    const paddedMonth = period.dueDate.slice(5, 7);
     const newBill: BillingRecord = {
       id: `bill-${Date.now()}`,
       playerId: newPlayer.id,
       playerName: `${newPlayer.firstName} ${newPlayer.lastName}`,
       groupName: newPlayer.groupName,
-      month: 'ოქტომბერი',
-      year: 2026,
+      month: period.month,
+      year: period.year,
       amount: newPlayer.monthlyFee,
       status: isPaid ? 'paid' : 'pending',
-      dueDate: '2026-10-25',
+      dueDate: period.dueDate,
       paidAt: isPaid ? todayStr : undefined,
       paymentMethod: isPaid ? 'visa' : undefined,
       transactionId: isPaid ? `TX-${Math.floor(10000 + Math.random() * 90000)}` : undefined,
       trainingType: newPlayer.isIndividualTraining ? 'individual' : 'standard',
-      receiptNumber: `INV-2026-10-${Math.floor(100 + Math.random() * 900)}`,
+      receiptNumber: `INV-${period.year}-${paddedMonth}-${Math.floor(100 + Math.random() * 900)}`,
     };
     setBillingRecords(prev => [newBill, ...prev]);
+    firebaseService.saveDocument('billingRecords', newBill.id, newBill);
 
     return newPlayer;
   };
@@ -980,6 +898,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         return { ...p, ...updates };
       })
     );
+    firebaseService.saveDocument('players', id, updates);
+
     // Keep billing records synced if name, groupName, or monthlyFee changed
     if (updates.firstName || updates.lastName || updates.groupName || updates.monthlyFee !== undefined) {
       setBillingRecords(prev =>
@@ -1001,7 +921,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
 
   const deletePlayer = (id: string) => {
     setPlayers(prev => prev.filter(p => p.id !== id));
+    const billsToRemove = billingRecords.filter(b => b.playerId === id);
     setBillingRecords(prev => prev.filter(b => b.playerId !== id));
+    firebaseService.deleteDocument('players', id);
+    billsToRemove.forEach(b => firebaseService.deleteDocument('billingRecords', b.id));
   };
 
   // Billing actions
@@ -1030,6 +953,12 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         return rec;
       })
     );
+    firebaseService.saveDocument('billingRecords', recordId, {
+      status: 'paid',
+      paidAt: todayStr,
+      paymentMethod: method,
+      transactionId: txId,
+    });
 
     if (targetBill) {
       setPlayers(prev =>
@@ -1044,6 +973,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
           return pl;
         })
       );
+      firebaseService.saveDocument('players', targetBill.playerId, {
+        paymentStatus: 'paid',
+        lastPaymentDate: todayStr,
+      });
     }
 
     return true;
@@ -1057,6 +990,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     setBillingRecords(prev =>
       prev.map(rec => {
         if (rec.playerId === playerId && rec.status !== 'paid') {
+          firebaseService.saveDocument('billingRecords', rec.id, { reminderSentAt: nowIso });
           return { ...rec, reminderSentAt: nowIso };
         }
         return rec;
@@ -1088,11 +1022,20 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         return rec;
       })
     );
+    firebaseService.saveDocument('billingRecords', recordId, {
+      status: 'paid',
+      paidAt: todayStr,
+      transactionId: txId,
+    });
 
     if (bill) {
       setPlayers(prev =>
         prev.map(p => (p.id === bill.playerId ? { ...p, paymentStatus: 'paid', lastPaymentDate: todayStr } : p))
       );
+      firebaseService.saveDocument('players', bill.playerId, {
+        paymentStatus: 'paid',
+        lastPaymentDate: todayStr,
+      });
     }
   };
 
@@ -1104,14 +1047,17 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       slug: `article-${Date.now()}`,
     };
     setNews(prev => [newItem, ...prev]);
+    firebaseService.saveDocument('news', newItem.id, newItem);
   };
 
   const updateNewsItem = (id: string, updates: Partial<NewsItem>) => {
     setNews(prev => prev.map(n => (n.id === id ? { ...n, ...updates } : n)));
+    firebaseService.saveDocument('news', id, updates);
   };
 
   const deleteNewsItem = (id: string) => {
     setNews(prev => prev.filter(n => n.id !== id));
+    firebaseService.deleteDocument('news', id);
   };
 
   // CMS Actions: Coaches
@@ -1121,14 +1067,17 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       id: `coach-${Date.now()}`,
     };
     setCoaches(prev => [...prev, newCoach]);
+    firebaseService.saveDocument('coaches', newCoach.id, newCoach);
   };
 
   const updateCoach = (id: string, updates: Partial<Coach>) => {
     setCoaches(prev => prev.map(c => (c.id === id ? { ...c, ...updates } : c)));
+    firebaseService.saveDocument('coaches', id, updates);
   };
 
   const deleteCoach = (id: string) => {
     setCoaches(prev => prev.filter(c => c.id !== id));
+    firebaseService.deleteDocument('coaches', id);
   };
 
   // CMS Actions: Locations
@@ -1140,14 +1089,17 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       slug: id,
     };
     setLocations(prev => [...prev, newLoc]);
+    firebaseService.saveDocument('locations', newLoc.id, newLoc);
   };
 
   const updateLocation = (id: string, updates: Partial<LocationItem>) => {
     setLocations(prev => prev.map(l => (l.id === id ? { ...l, ...updates } : l)));
+    firebaseService.saveDocument('locations', id, updates);
   };
 
   const deleteLocation = (id: string) => {
     setLocations(prev => prev.filter(l => l.id !== id));
+    firebaseService.deleteDocument('locations', id);
   };
 
   // CMS Actions: Groups
@@ -1157,14 +1109,20 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       id: `grp-${Date.now()}`,
     };
     setGroups(prev => [...prev, newGrp]);
+    firebaseService.saveDocument('teamGroups', newGrp.id, { ...newGrp, coach: newGrp.coachName });
   };
 
   const updateGroup = (id: string, updates: Partial<AcademyGroup>) => {
     setGroups(prev => prev.map(g => (g.id === id ? { ...g, ...updates } : g)));
+    firebaseService.saveDocument('teamGroups', id, {
+      ...updates,
+      ...(updates.coachName ? { coach: updates.coachName } : {}),
+    });
   };
 
   const deleteGroup = (id: string) => {
     setGroups(prev => prev.filter(g => g.id !== id));
+    firebaseService.deleteDocument('teamGroups', id);
   };
 
   return (
@@ -1178,6 +1136,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         billingRecords,
         news,
         coaches,
+        staff,
         locations,
         loginAs,
         logout,

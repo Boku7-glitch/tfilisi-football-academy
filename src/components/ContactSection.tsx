@@ -7,15 +7,16 @@ import { useAcademy } from '../context/AcademyContext';
 
 export default function ContactSection() {
   const { language, t } = useLanguage();
-  const { groups, addPlayer } = useAcademy();
+  const { groups, locations, addPlayer } = useAcademy();
   const [submitted, setSubmitted] = useState(false);
+  const defaultLocationId = locations[0]?.id || 'vazissubani';
   const [formData, setFormData] = useState({
     childName: '',
     birthYear: '2014',
     parentName: '',
     parentPhone: '',
-    location: 'saburtalo',
-    category: '2014-2015 (U-12)'
+    location: defaultLocationId,
+    category: 'U-12'
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -23,9 +24,10 @@ export default function ContactSection() {
     const parts = formData.childName.trim().split(' ');
     const firstName = parts[0] || 'ახალი';
     const lastName = parts.slice(1).join(' ') || 'აღსაზრდელი';
+    const activeLoc = formData.location || locations[0]?.id || 'vazissubani';
     const matchedGroup =
-      groups.find(g => g.locationId === formData.location && formData.category.includes(g.category)) ||
-      groups.find(g => g.locationId === formData.location) ||
+      groups.find(g => g.locationId === activeLoc && g.category.includes(formData.category)) ||
+      groups.find(g => g.locationId === activeLoc) ||
       groups[0];
 
     if (matchedGroup) {
@@ -33,9 +35,9 @@ export default function ContactSection() {
         firstName,
         lastName,
         birthYear: Number(formData.birthYear),
-        age: 2026 - Number(formData.birthYear),
+        age: new Date().getFullYear() - Number(formData.birthYear),
         position: 'ახალწვეული',
-        jerseyNumber: 99,
+        jerseyNumber: 0,
         groupId: matchedGroup.id,
         groupName: matchedGroup.name,
         coachId: matchedGroup.coachId,
@@ -49,7 +51,7 @@ export default function ContactSection() {
         monthlyFee: formData.category === 'individual' ? 240 : matchedGroup.monthlyFee,
         paymentStatus: 'pending',
         attendanceRate: 100,
-        medicalClearance: true,
+        medicalClearance: false,
         notes: 'ონლაინ სააპლიკაციო ანკეტა (საცდელი ვარჯიში)',
       });
     }
@@ -62,8 +64,8 @@ export default function ContactSection() {
         birthYear: '2014',
         parentName: '',
         parentPhone: '',
-        location: 'saburtalo',
-        category: '2014-2015 (U-12)'
+        location: locations[0]?.id || 'vazissubani',
+        category: 'U-12'
       });
     }, 4000);
   };
@@ -227,16 +229,16 @@ export default function ContactSection() {
                         onChange={(e) => setFormData({ ...formData, birthYear: e.target.value })}
                         className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-blue-600 text-xs text-slate-900 bg-white"
                       >
-                        <option value="2019">2019 (6 {language === 'ka' ? 'წელი' : 'yrs'})</option>
-                        <option value="2018">2018 (7 {language === 'ka' ? 'წელი' : 'yrs'})</option>
-                        <option value="2017">2017 (8 {language === 'ka' ? 'წელი' : 'yrs'})</option>
-                        <option value="2016">2016 (9 {language === 'ka' ? 'წელი' : 'yrs'})</option>
-                        <option value="2015">2015 (10 {language === 'ka' ? 'წელი' : 'yrs'})</option>
-                        <option value="2014">2014 (11 {language === 'ka' ? 'წელი' : 'yrs'})</option>
-                        <option value="2013">2013 (12 {language === 'ka' ? 'წელი' : 'yrs'})</option>
-                        <option value="2012">2012 (13 {language === 'ka' ? 'წელი' : 'yrs'})</option>
-                        <option value="2011">2011 (14 {language === 'ka' ? 'წელი' : 'yrs'})</option>
-                        <option value="2010">2010 (15 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2021">2021 (5 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2020">2020 (6 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2019">2019 (7 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2018">2018 (8 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2017">2017 (9 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2016">2016 (10 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2015">2015 (11 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2014">2014 (12 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2013">2013 (13 {language === 'ka' ? 'წელი' : 'yrs'})</option>
+                        <option value="2012">2012 (14 {language === 'ka' ? 'წელი' : 'yrs'})</option>
                       </select>
                     </div>
                   </div>
@@ -281,9 +283,11 @@ export default function ContactSection() {
                         onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                         className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-blue-600 text-xs text-slate-900 bg-white"
                       >
-                        <option value="saburtalo">{language === 'ka' ? 'საბურთალოს ფილიალი' : 'Saburtalo Branch'}</option>
-                        <option value="varketili">{language === 'ka' ? 'ვარკეთილის ფილიალი' : 'Varketili Branch'}</option>
-                        <option value="dinamo">{language === 'ka' ? 'დინამოს ბაზა' : 'Dinamo Training Base'}</option>
+                        {locations.map((loc) => (
+                          <option key={loc.id} value={loc.id}>
+                            {loc.name} — {loc.address}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
@@ -296,10 +300,14 @@ export default function ContactSection() {
                         onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                         className="w-full px-3 py-2 rounded-lg border border-slate-200 focus:outline-hidden focus:border-blue-600 text-xs text-slate-900 bg-white"
                       >
-                        <option value="2018-2019 (U-8)">2018-2019 (U-8)</option>
-                        <option value="2016-2017 (U-10)">2016-2017 (U-10)</option>
-                        <option value="2014-2015 (U-12)">2014-2015 (U-12)</option>
-                        <option value="2012-2013 (U-14)">2012-2013 (U-14)</option>
+                        <option value="U-5">2021 (U-5)</option>
+                        <option value="U-6">2020 (U-6)</option>
+                        <option value="U-7">2019 (U-7)</option>
+                        <option value="U-8">2018 (U-8)</option>
+                        <option value="U-9">2017 (U-9)</option>
+                        <option value="U-10">2016 (U-10)</option>
+                        <option value="U-11">2015 (U-11)</option>
+                        <option value="U-12">2014 (U-12)</option>
                         <option value="individual">{language === 'ka' ? 'ინდივიდუალური ვარჯიში' : '1-on-1 Individual Training'}</option>
                       </select>
                     </div>

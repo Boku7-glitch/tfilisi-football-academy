@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -35,7 +35,7 @@ import {
   Image as ImageIcon,
   Lock
 } from 'lucide-react';
-import { useAcademy, Player, MatchEvent } from '../../context/AcademyContext';
+import { useAcademy, Player, MatchEvent, getCurrentBillingPeriod } from '../../context/AcademyContext';
 import AuthModal from '../../components/AuthModal';
 
 export default function AdminPage() {
@@ -89,15 +89,19 @@ export default function AdminPage() {
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('all');
   const [selectedTrainingType, setSelectedTrainingType] = useState('all');
 
+  const [billingPeriod, setBillingPeriod] = useState({ month: 'დეკემბერი', year: 2026, dueDate: '2026-12-25' });
+
   // New Match Modal state
   const [matchModalOpen, setMatchModalOpen] = useState(false);
   const [newMatchGroup, setNewMatchGroup] = useState(groups[0]?.id || '');
   const [newMatchType, setNewMatchType] = useState<'match' | 'tournament' | 'friendly'>('match');
   const [newMatchTitle, setNewMatchTitle] = useState('');
   const [newMatchOpponent, setNewMatchOpponent] = useState('');
-  const [newMatchDate, setNewMatchDate] = useState('2026-10-30');
+  const [newMatchDate, setNewMatchDate] = useState('2026-12-25');
   const [newMatchTime, setNewMatchTime] = useState('14:00');
-  const [newMatchVenue, setNewMatchVenue] = useState('საბურთალოს კომპლექსი (მოედანი A)');
+  const [newMatchVenue, setNewMatchVenue] = useState(
+    locations[0] ? `${locations[0].name} (${locations[0].address})` : 'ვაზისუბანი (172-ე სკოლა)'
+  );
   const [newMatchNotes, setNewMatchNotes] = useState('');
 
   // New / Edit Player Modal state
@@ -118,7 +122,15 @@ export default function AdminPage() {
   // CMS: News form state
   const [newsTitle, setNewsTitle] = useState('');
   const [newsCategory, setNewsCategory] = useState('ტურნირი');
-  const [newsDate, setNewsDate] = useState('25 ოქტომბერი, 2026');
+  const [newsDate, setNewsDate] = useState('1 დეკემბერი, 2026');
+
+  useEffect(() => {
+    const period = getCurrentBillingPeriod();
+    const now = new Date();
+    setBillingPeriod(period);
+    setNewMatchDate(now.toISOString().split('T')[0]);
+    setNewsDate(`${now.getDate()} ${period.month}, ${period.year}`);
+  }, []);
   const [newsImage, setNewsImage] = useState('https://images.unsplash.com/photo-1518604666860-9ed391f76460?q=80&w=1000&auto=format&fit=crop');
   const [newsExcerpt, setNewsExcerpt] = useState('');
   const [newsContent, setNewsContent] = useState('');
@@ -165,18 +177,18 @@ export default function AdminPage() {
   // Financial KPIs
   const totalRevenueCollected = useMemo(() => {
     return billingRecords
-      .filter(b => b.status === 'paid' && b.month === 'ოქტომბერი')
+      .filter(b => b.status === 'paid')
       .reduce((sum, b) => sum + b.amount, 0);
   }, [billingRecords]);
 
   const totalOutstandingDebt = useMemo(() => {
     return billingRecords
-      .filter(b => b.status === 'overdue' && b.month === 'ოქტომბერი')
+      .filter(b => b.status === 'overdue')
       .reduce((sum, b) => sum + b.amount, 0);
   }, [billingRecords]);
 
   const debtorsList = useMemo(() => {
-    return billingRecords.filter(b => b.status === 'overdue' && b.month === 'ოქტომბერი');
+    return billingRecords.filter(b => b.status === 'overdue');
   }, [billingRecords]);
 
   // Handle Match Submit
@@ -248,7 +260,7 @@ export default function AdminPage() {
         firstName: newFirstName,
         lastName: newLastName,
         birthYear: Number(newBirthYear),
-        age: 2026 - Number(newBirthYear),
+        age: new Date().getFullYear() - Number(newBirthYear),
         position: newPosition,
         jerseyNumber: Number(newJersey),
         groupId: group.id,
@@ -273,7 +285,7 @@ export default function AdminPage() {
       firstName: newFirstName,
       lastName: newLastName,
       birthYear: Number(newBirthYear),
-      age: 2026 - Number(newBirthYear),
+      age: new Date().getFullYear() - Number(newBirthYear),
       position: newPosition,
       jerseyNumber: Number(newJersey),
       groupId: group.id,
@@ -884,14 +896,14 @@ export default function AdminPage() {
               
               <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
                 <div className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1">
-                  მიმდინარე თვის შემოსავალი
+                  მიღებული შემოსავალი
                 </div>
                 <div className="text-2xl font-black text-slate-900 font-mono">
                   ₾{totalRevenueCollected.toLocaleString()}
                 </div>
                 <div className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
                   <CheckCircle className="w-3 h-3" />
-                  <span>ოქტომბერი 2026</span>
+                  <span>{billingPeriod.month} {billingPeriod.year}</span>
                 </div>
               </div>
 
@@ -975,7 +987,7 @@ export default function AdminPage() {
               <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
                   <h3 className="font-black text-slate-900 text-sm sm:text-base">
-                    საწევროების ბილინგის რეესტრი (ოქტომბერი 2026)
+                    საწევროების ბილინგის რეესტრი ({billingPeriod.month} {billingPeriod.year})
                   </h3>
                   <p className="text-xs text-slate-500">
                     Visa, Mastercard, Apple Pay, Google Pay და ნაღდი გადახდების რეესტრი

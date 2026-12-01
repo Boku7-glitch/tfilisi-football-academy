@@ -5,6 +5,8 @@ export interface LocationItem {
   address: string;
   description: string;
   pitches: string;
+  lat?: number;
+  lng?: number;
 }
 
 export interface TeamGroup {
@@ -52,7 +54,9 @@ export const locationsData: LocationItem[] = [
     slug: 'vazissubani',
     address: 'მე-4 მიკრორაიონი, 1-ლი კვარტალი',
     description: '172-ე საჯარო სკოლის მიმდებარე ტერიტორია',
-    pitches: '2 მინი სტადიონი (7x7 / 9x9)'
+    pitches: '2 მინი სტადიონი (7x7 / 9x9)',
+    lat: 41.6968,
+    lng: 44.8475,
   },
   {
     id: 'varketili-105',
@@ -60,7 +64,9 @@ export const locationsData: LocationItem[] = [
     slug: 'varketili-105',
     address: 'სუხიშვილის ქუჩა',
     description: '105-ე საჯარო სკოლის მიმდებარე ტერიტორია',
-    pitches: '2 მინი სტადიონი (7x7 / 9x9)'
+    pitches: '2 მინი სტადიონი (7x7 / 9x9)',
+    lat: 41.6886,
+    lng: 44.8723,
   },
   {
     id: 'varketili-seselia',
@@ -68,7 +74,9 @@ export const locationsData: LocationItem[] = [
     slug: 'varketili-seselia',
     address: 'სესილია თაყაიშვილის ქუჩა 26',
     description: 'მრავალფუნქციური საზოგადოებრივი ცენტრი (სარენდარო)',
-    pitches: '1 სტადიონი (9x9)'
+    pitches: '1 სტადიონი (9x9)',
+    lat: 41.6815,
+    lng: 44.8768,
   },
   {
     id: 'isani',
@@ -76,8 +84,10 @@ export const locationsData: LocationItem[] = [
     slug: 'isani',
     address: '5 დეკემბერი, მანავის ქუჩა',
     description: 'საცურაო კომპლექს „ოლიმპიკის“ მიმდებარე ტერიტორია',
-    pitches: '1 სტადიონი (9x9)'
-  }
+    pitches: '1 სტადიონი (9x9)',
+    lat: 41.6742,
+    lng: 44.8412,
+  },
 ];
 
 export const teamGroupsData: TeamGroup[] = [
@@ -95,7 +105,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '—',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'საფეხბურთო საწყისი ეტაპი'
+    intensity: 'საფეხბურთო საწყისი ეტაპი',
   },
   {
     id: 'vaz-u6',
@@ -110,7 +120,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '—',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'საბაზისო მოტორიკა & სათამაშო'
+    intensity: 'საბაზისო მოტორიკა & სათამაშო',
   },
   {
     id: 'vaz-u7',
@@ -125,7 +135,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '17:00',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'ბურთის ფლობა & კოორდინაცია'
+    intensity: 'ბურთის ფლობა & კოორდინაცია',
   },
   {
     id: 'vaz-u8',
@@ -140,7 +150,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '18:00',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'ბურთის ფლობა & თამაშის სიხარული'
+    intensity: 'ბურთის ფლობა & თამაშის სიხარული',
   },
   {
     id: 'vaz-u9',
@@ -155,7 +165,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '—',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'ტაქტიკური განვითარება'
+    intensity: 'ტაქტიკური განვითარება',
   },
   {
     id: 'vaz-u10-1',
@@ -164,13 +174,13 @@ export const teamGroupsData: TeamGroup[] = [
     category: 'U-10 (1-ლი გუნდი)',
     ageRange: '9 - 10 წელი',
     birthYears: '2016',
-    coach: 'ვაჩე ალქაიძე / ილია გორდაძე',
+    coach: 'ვაჩე ალფაიძე / ილია გორდაძე',
     coachRole: 'მწვრთნელები',
     days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
     hours: '—',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'ტექნიკა & პოზიციური თამაში'
+    intensity: 'ტექნიკა & პოზიციური თამაში',
   },
   {
     id: 'vaz-u10-2',
@@ -179,13 +189,13 @@ export const teamGroupsData: TeamGroup[] = [
     category: 'U-10 (მე-2 გუნდი)',
     ageRange: '9 - 10 წელი',
     birthYears: '2016',
-    coach: 'ვაჩე ალქაიძე / ილია გორდაძე',
+    coach: 'ვაჩე ალფაიძე / ილია გორდაძე',
     coachRole: 'მწვრთნელები',
     days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
     hours: '—',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'ტექნიკა & კოლექტიური თამაში'
+    intensity: 'ტექნიკა & კოლექტიური თამაში',
   },
   {
     id: 'vaz-u11-1',
@@ -194,13 +204,13 @@ export const teamGroupsData: TeamGroup[] = [
     category: 'U-11 (1-ლი გუნდი)',
     ageRange: '10 - 11 წელი',
     birthYears: '2015',
-    coach: 'კატო ჯობლიძე / ლაშა ხომასურიძე',
+    coach: 'ტატო ჯოგლიძე / ლაშა ხომასურიძე',
     coachRole: 'მწვრთნელები',
     days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
     hours: '—',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'ტაქტიკური ფუძემდებლები'
+    intensity: 'ტაქტიკური ფუძემდებლები',
   },
   {
     id: 'vaz-u11-2',
@@ -209,13 +219,13 @@ export const teamGroupsData: TeamGroup[] = [
     category: 'U-11 (მე-2 გუნდი)',
     ageRange: '10 - 11 წელი',
     birthYears: '2015',
-    coach: 'კატო ჯობლიძე / ლაშა ხომასურიძე',
+    coach: 'ტატო ჯოგლიძე / ლაშა ხომასურიძე',
     coachRole: 'მწვრთნელები',
     days: 'ორშაბათი, ოთხშაბათი, პარასკევი',
     hours: '—',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'ტაქტიკა & გუნდური განვითარება'
+    intensity: 'ტაქტიკა & გუნდური განვითარება',
   },
   {
     id: 'vaz-u12',
@@ -230,7 +240,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '—',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'სრული ტაქტიკური სისტემა'
+    intensity: 'სრული ტაქტიკური სისტემა',
   },
   // ===== ვარკეთილი =====
   {
@@ -246,7 +256,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '17:00',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'ბურთის ფლობა & კოორდინაცია'
+    intensity: 'ბურთის ფლობა & კოორდინაცია',
   },
   {
     id: 'vark105-u8',
@@ -261,7 +271,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '18:00',
     monthlyFee: 150,
     pitch: 'მინი სტადიონი',
-    intensity: 'ბურთის ფლობა & თამაშის სიხარული'
+    intensity: 'ბურთის ფლობა & თამაშის სიხარული',
   },
   // ===== ისანი =====
   {
@@ -277,7 +287,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '17:00',
     monthlyFee: 150,
     pitch: 'სტადიონი (9x9)',
-    intensity: 'საფეხბურთო საწყისი ეტაპი'
+    intensity: 'საფეხბურთო საწყისი ეტაპი',
   },
   {
     id: 'isani-u7u8',
@@ -292,7 +302,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '18:00',
     monthlyFee: 150,
     pitch: 'სტადიონი (9x9)',
-    intensity: 'ბურთის ფლობა & კოორდინაცია'
+    intensity: 'ბურთის ფლობა & კოორდინაცია',
   },
   {
     id: 'isani-u9u10u11',
@@ -307,7 +317,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '09:00',
     monthlyFee: 150,
     pitch: 'სტადიონი (9x9)',
-    intensity: 'ტექნიკა & ტაქტიკური განვითარება'
+    intensity: 'ტექნიკა & ტაქტიკური განვითარება',
   },
   {
     id: 'isani-u9u10u11-b',
@@ -322,7 +332,7 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '10:00',
     monthlyFee: 150,
     pitch: 'სტადიონი (9x9)',
-    intensity: 'ტაქტიკა & გუნდური თამაში'
+    intensity: 'ტაქტიკა & გუნდური თამაში',
   },
   // ===== ვარკეთილი (მრავალფუნქციური) =====
   {
@@ -338,8 +348,8 @@ export const teamGroupsData: TeamGroup[] = [
     hours: '—',
     monthlyFee: 150,
     pitch: 'სტადიონი (9x9)',
-    intensity: 'ყველა ასაკობრივი ჯგუფი'
-  }
+    intensity: 'ყველა ასაკობრივი ჯგუფი',
+  },
 ];
 
 export const coachesData: Coach[] = [
@@ -350,7 +360,7 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-5 — U-14',
-    availableDays: 'ორშაბათი - შაბათი'
+    availableDays: 'ორშაბათი - შაბათი',
   },
   {
     id: 'c-giorgi-melq',
@@ -359,7 +369,7 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-5, U-6, U-7, U-8, U-9, U-10, U-11',
-    availableDays: 'ორშაბათი - პარასკევი'
+    availableDays: 'ორშაბათი - პარასკევი',
   },
   {
     id: 'c-nika-pant',
@@ -368,7 +378,7 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-5, U-6',
-    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი'
+    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი',
   },
   {
     id: 'c-tazo-vakha',
@@ -377,7 +387,7 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-5, U-6',
-    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი'
+    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი',
   },
   {
     id: 'c-tazo-iash',
@@ -386,7 +396,7 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-7, U-8',
-    availableDays: 'სამშაბათი, ხუთშაბათი, შაბათი'
+    availableDays: 'სამშაბათი, ხუთშაბათი, შაბათი',
   },
   {
     id: 'c-irakli-yavel',
@@ -395,7 +405,7 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-7, U-8',
-    availableDays: 'სამშაბათი, ხუთშაბათი, შაბათი'
+    availableDays: 'სამშაბათი, ხუთშაბათი, შაბათი',
   },
   {
     id: 'c-lado-kak',
@@ -404,7 +414,7 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-9',
-    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი'
+    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი',
   },
   {
     id: 'c-lasha-ghot',
@@ -413,16 +423,16 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-9',
-    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი'
+    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი',
   },
   {
     id: 'c-vache-alk',
-    name: 'ვაჩე ალქაიძე',
+    name: 'ვაჩე ალფაიძე',
     role: 'ვაზისუბნის ფილიალის მწვრთნელი',
     license: '',
     experience: '',
     specialty: 'U-10 (1-ლი და მე-2 გუნდები)',
-    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი'
+    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი',
   },
   {
     id: 'c-ilia-gord',
@@ -431,16 +441,16 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-10 (1-ლი და მე-2 გუნდები), U-12',
-    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი'
+    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი',
   },
   {
     id: 'c-kato-job',
-    name: 'კატო ჯობლიძე',
+    name: 'ტატო ჯოგლიძე',
     role: 'ვაზისუბნის ფილიალის მწვრთნელი',
     license: '',
     experience: '',
     specialty: 'U-11 (1-ლი და მე-2 გუნდები)',
-    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი'
+    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი',
   },
   {
     id: 'c-lasha-khom',
@@ -449,7 +459,7 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-11 (1-ლი და მე-2 გუნდები)',
-    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი'
+    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი',
   },
   {
     id: 'c-niko-pant',
@@ -458,7 +468,7 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-12',
-    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი'
+    availableDays: 'ორშაბათი, ოთხშაბათი, პარასკევი',
   },
   {
     id: 'c-vark-tbc',
@@ -467,8 +477,8 @@ export const coachesData: Coach[] = [
     license: '',
     experience: '',
     specialty: 'U-7, U-8',
-    availableDays: 'სამშაბათი, ხუთშაბათი, შაბათი'
-  }
+    availableDays: 'სამშაბათი, ხუთშაბათი, შაბათი',
+  },
 ];
 
 export interface StaffMember {
@@ -487,67 +497,75 @@ export const staffData: StaffMember[] = [
     name: 'დავით ჯიშკარიანი',
     role: 'დირექტორი',
     department: 'მენეჯმენტი',
-    bio: 'ტფილისის საფეხბურთო აკადემიის დირექტორი.'
+    bio: 'ტფილისის საფეხბურთო აკადემიის დირექტორი.',
   },
   {
     id: 's2',
     name: 'კახა ტოგონიძე',
-    role: 'სპორტული დირექტორი',
+    role: 'სპორტული მენეჯერი',
     department: 'სპორტული დეპარტამენტი',
-    bio: 'ტფილისის საფეხბურთო აკადემიის სპორტული დირექტორი.'
+    bio: 'ტფილისის საფეხბურთო აკადემიის სპორტული მენეჯერი.',
   },
   {
     id: 's3',
     name: 'დავით დვალი',
     role: 'ადმინისტრატორი',
     department: 'ადმინისტრაცია',
-    bio: 'ტფილისის საფეხბურთო აკადემიის ადმინისტრატორი.'
-  }
+    bio: 'ტფილისის საფეხბურთო აკადემიის ადმინისტრატორი.',
+  },
 ];
 
 export const newsData: NewsItem[] = [
   {
     id: '1',
-    title: 'შემოდგომის სეზონის მზადება: ახალი მიღება 2012-2019 წლიანებისთვის',
-    slug: 'autumn-season-kids-recruitment',
-    excerpt: 'აკადემია იწყებს ახალ სასწავლო სეზონს. გაეცანით განრიგსა და ასაკობრივ ჯგუფებს საბურთალოსა და ვარკეთილის ფილიალებში.',
-    content: 'ტფილისის საფეხბურთო აკადემია ოფიციალურად ხსნის 2026/2027 სასწავლო-საწვრთნელო სეზონის მიღებას 6-დან 15 წლამდე (2012-2019 წლებში დაბადებული) ბავშვებისა და მოზარდებისთვის. სავარჯიშო პროცესი მიმდინარეობს საბურთალოს, ვარკეთილისა და დინამოს ბაზის ფილიალებში UEFA-ს ლიცენზირებული მწვრთნელების ხელმძღვანელობით. ყველა ახალ აღსაზრდელს ეძლევა საშუალება გაიაროს პირველი საცდელი ვარჯიში და შეუერთდეს მის ასაკობრივ გუნდს.',
+    title: 'ახალი სეზონის მზადება: მიღება 2012-2021 წლიანებისთვის',
+    slug: 'season-kids-recruitment',
+    excerpt:
+        'აკადემია იწყებს ახალ სასწავლო სეზონს. გაეცანით განრიგსა და ასაკობრივ ჯგუფებს ვაზისუბნის, ვარკეთილისა და ისნის ფილიალებში.',
+    content:
+        'ტფილისის საფეხბურთო აკადემია ოფიციალურად ხსნის 2026/2027 სასწავლო-საწვრთნელო სეზონის მიღებას 4-დან 15 წლამდე (2012-2021 წლებში დაბადებული) ბავშვებისა და მოზარდებისთვის. სავარჯიშო პროცესი მიმდინარეობს ვაზისუბნის, ვარკეთილისა და ისნის ფილიალებში გამოცდილი მწვრთნელების ხელმძღვანელობით. ყველა ახალ აღსაზრდელს ეძლევა საშუალება გაიაროს პირველი საცდელი ვარჯიში და შეუერთდეს მის ასაკობრივ გუნდს.',
     category: 'მიღება 2026',
     date: '15 ოქტომბერი, 2026',
     image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?q=80&w=800&auto=format&fit=crop',
-    readTime: '3 წთ'
+    readTime: '3 წთ',
   },
   {
     id: '2',
-    title: 'ახალი ფილიალი საბურთალოზე: თანამედროვე მოედანი ბავშვებისთვის',
-    slug: 'saburtalo-new-kids-branch',
-    excerpt: 'უნივერსიტეტის ქუჩაზე გაიხსნა დამატებითი სავარჯიშო სივრცე დაწყებითი ასაკის ბავშვებისთვის (6-10 წელი).',
-    content: 'საბურთალოს საფეხბურთო ცენტრში (უნივერსიტეტის ქ. #6) დაემატა განახლებული ხელოვნურსაფარიანი მოედანი, რომელიც სპეციალურად მოეწყო U-8 და U-10 ასაკობრივი ჯგუფებისთვის. ინფრასტრუქტურა აღჭურვილია თანამედროვე LED განათებით, უსაფრთხო გარემოთი, კომფორტული გასახდელებითა და სამედიცინო პუნქტით.',
+    title: 'ახალი სავარჯიშო სივრცე ვარკეთილსა და ისანში',
+    slug: 'varketili-isani-branches',
+    excerpt:
+        'ვაზისუბნის გარდა, ვარჯიშები უკვე ვარკეთილის (105-ე სკოლა, სესელიას ცენტრი) და ისნის („ოლიმპიკის“ მიმდებარედ) ფილიალებშიც მიმდინარეობს.',
+    content:
+        'ტფილისის საფეხბურთო აკადემიის საწვრთნელი ბაზები ფუნქციონირებს ოთხ მოსახერხებელ ლოკაციაზე: ვაზისუბანში (172-ე სკოლა), ვარკეთილში (105-ე სკოლა და სესილია თაყაიშვილის ქ. 26 მრავალფუნქციური ცენტრი) და ისანში (მანავის ქუჩა). ინფრასტრუქტურა აღჭურვილია 7x7 და 9x9 სტანდარტის მოედნებით, LED განათებით და უსაფრთხო გარემოთი.',
     category: 'ფილიალები',
     date: '12 ოქტომბერი, 2026',
     image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?q=80&w=800&auto=format&fit=crop',
-    readTime: '2 წთ'
+    readTime: '2 წთ',
   },
   {
     id: '3',
     title: 'ტფილისის აკადემიის U-12 გუნდი „ოქროს თასის“ ფინალში გავიდა',
     slug: 'tbilisi-fa-u12-cup-final',
-    excerpt: 'ჩვენმა აღსაზრდელებმა დრამატულ ნახევარფინალში 3:2 დაამარცხეს მეტოქე და თასის მთავარი მატჩისთვის ემზადებიან.',
-    content: 'ლევან ჭელიძის ხელმძღვანელობით მოასპარეზე 2014-2015 წლიანების გუნდმა (U-12) ბრწყინვალე თამაში აჩვენა თბილისის შემოდგომის „ოქროს თასის“ ნახევარფინალში. ჩვენმა ახალგაზრდა ფეხბურთელებმა დაძაბულ ბრძოლაში 3:2 სძლიეს მეტოქეს. ფინალური შეხვედრა მომდევნო შაბათს გაიმართება, სადაც მშობლებისა და გულშემატკივრების დასწრება თავისუფალია.',
+    excerpt:
+        'ჩვენმა აღსაზრდელებმა დრამატულ ნახევარფინალში 3:2 დაამარცხეს მეტოქე და თასის მთავარი მატჩისთვის ემზადებიან.',
+    content:
+        'ნიკოლოზ ფანცულაიასა და ილია გორდაძის ხელმძღვანელობით მოასპარეზე 2014 წლიანების გუნდმა (U-12) ბრწყინვალე თამაში აჩვენა თბილისის შემოდგომის „ოქროს თასის“ ნახევარფინალში. ჩვენმა ახალგაზრდა ფეხბურთელებმა დაძაბულ ბრძოლაში 3:2 სძლიეს მეტოქეს. ფინალური შეხვედრა მომდევნო შაბათს გაიმართება, სადაც მშობლებისა და გულშემატკივრების დასწრება თავისუფალია.',
     category: 'ტურნირები',
     date: '8 ოქტომბერი, 2026',
     image: 'https://images.unsplash.com/photo-1517466787929-bc90951d0974?q=80&w=800&auto=format&fit=crop',
-    readTime: '4 წთ'
+    readTime: '4 წთ',
   },
   {
     id: '4',
     title: 'ინდივიდუალური ვარჯიშები: როგორ ვეხმარებით ბავშვებს ტექნიკის დახვეწაში',
     slug: 'individual-training-kids-skills',
-    excerpt: 'პერსონალური მწვრთნელის როლი ბავშვის თავდაჯერებულობასა და ბურთის ფლობის ტექნიკაში. რეგისტრაცია უკვე ღიაა.',
-    content: 'ინდივიდუალური მომზადების პროგრამა შექმნილია იმ მოთამაშეებისთვის, რომლებსაც სურთ დამატებით იმუშაონ ბურთის ფლობის ტექნიკაზე, კოორდინაციაზე, სისწრაფესა და სათამაშო აზროვნებაზე. ვარჯიშები ტარდება 1-ზე-1 ფორმატში UEFA-ს ლიცენზირებულ სპეციალისტებთან. საიტზე უკვე მოქმედებს ონლაინ ჯავშნისა და გამოწერის სისტემა, საიდანაც მშობელს შეუძლია აირჩიოს სასურველი მწვრთნელი, დრო და გადაიხადოს ონლაინ.',
+    excerpt:
+        'პერსონალური მწვრთნელის როლი ბავშვის თავდაჯერებულობასა და ბურთის ფლობის ტექნიკაში. რეგისტრაცია უკვე ღიაა.',
+    content:
+        'ინდივიდუალური მომზადების პროგრამა შექმნილია იმ მოთამაშეებისთვის, რომლებსაც სურთ დამატებით იმუშაონ ბურთის ფლობის ტექნიკაზე, კოორდინაციაზე, სისწრაფესა და სათამაშო აზროვნებაზე. ვარჯიშები ტარდება 1-ზე-1 ფორმატში UEFA-ს ლიცენზირებულ სპეციალისტებთან. საიტზე უკვე მოქმედებს ონლაინ ჯავშნისა და გამოწერის სისტემა, საიდანაც მშობელს შეუძლია აირჩიოს სასურველი მწვრთნელი, დრო და გადაიხადოს ონლაინ.',
     category: 'მეთოდოლოგია',
     date: '4 ოქტომბერი, 2026',
     image: 'https://images.unsplash.com/photo-1522778119026-d647f0596c20?q=80&w=800&auto=format&fit=crop',
-    readTime: '3 წთ'
-  }
+    readTime: '3 წთ',
+  },
 ];

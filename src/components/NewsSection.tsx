@@ -29,8 +29,8 @@ export default function NewsSection({ onReadArticle }: NewsSectionProps) {
     } else {
       if (item.id === '1') {
         return {
-          title: 'Autumn Season Admissions: Open for 2012–2019 Squads',
-          excerpt: 'Admissions are underway across Saburtalo and Varketili centres. View the timetable and enroll your child today.',
+          title: 'New Season Admissions: Open for 2012–2021 Squads',
+          excerpt: 'Admissions are underway across Vazisubani, Varketili, and Isani centres. View the timetable and enroll your child today.',
           content: item.content || item.excerpt,
           category: 'Admissions 2026',
           date: 'October 15, 2026',
@@ -38,10 +38,10 @@ export default function NewsSection({ onReadArticle }: NewsSectionProps) {
         };
       } else if (item.id === '2') {
         return {
-          title: 'New Branch in Saburtalo: Modern Pitch for Youth Squads',
-          excerpt: 'An additional modern football complex has opened on University St for young players aged 6 to 10.',
+          title: 'Training Facilities in Varketili & Isani',
+          excerpt: 'Sessions are running across Vazisubani (#172), Varketili (#105 & Seselia), and Isani (Olympic Complex).',
           content: item.content || item.excerpt,
-          category: 'New Branch',
+          category: 'Branches',
           date: 'October 12, 2026',
           readTime: '2 min read',
         };
