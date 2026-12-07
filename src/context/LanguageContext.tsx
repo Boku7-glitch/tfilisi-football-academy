@@ -163,7 +163,7 @@ export const translations: Record<Language, Translations> = {
   ka: {
     navbar: {
       home: 'მთავარი',
-      teamsAges: 'ჯგუფები & ასაკები',
+      teamsAges: 'ჯგუფები/რეგისტრაცია',
       locations: 'ფილიალები',
       schedule: 'განრიგი',
       individual: 'ინდივიდუალური',

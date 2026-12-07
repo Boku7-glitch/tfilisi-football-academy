@@ -272,7 +272,7 @@ export default function Navbar({ onOpenAuthModal }: NavbarProps) {
                 className="flex items-center gap-2.5 p-2.5 rounded-xl hover:bg-blue-50 text-slate-800 font-bold text-sm transition-colors"
               >
                 <Users className="w-4 h-4 text-blue-600" />
-                <span>{language === 'ka' ? 'ჯგუფები და განრიგი' : 'Squad Categories'}</span>
+                <span>{language === 'ka' ? 'ჯგუფები/რეგისტრაცია' : 'Squad Categories'}</span>
               </Link>
 
               <Link
