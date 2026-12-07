@@ -28,7 +28,7 @@ export default function GroupsPage() {
               ასაკობრივი გუნდები
             </span>
                         <h1 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
-                            ჯგუფები
+                            ჯგუფები / რეგისტრაცია
                         </h1>
                     </div>
                 </section>

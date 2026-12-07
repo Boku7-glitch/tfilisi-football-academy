@@ -212,7 +212,7 @@ export const translations: Record<Language, Translations> = {
       coachLabel: 'მწვრთნელი:',
       feeLabel: 'საფასური',
       perMonth: '/თვეში',
-      enrollBtn: 'ჩაწერა',
+      enrollBtn: 'რეგისტრაცია',
     },
     individual: {
       badge: 'ინდივიდუალური მომზადება ბავშვებისთვის',
