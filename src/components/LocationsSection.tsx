@@ -4,7 +4,17 @@ import React, { useMemo, useRef, useState } from 'react';
 import { MapPin, Navigation, CheckCircle, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAcademy } from '../context/AcademyContext';
-import AcademyLeafletMap, { type MapLocationPoint } from './AcademyLeafletMap';
+import dynamic from 'next/dynamic';
+import type { MapLocationPoint } from './AcademyLeafletMap';
+
+const AcademyLeafletMap = dynamic(() => import('./AcademyLeafletMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-[380px] rounded-2xl bg-slate-900/60 border border-white/10 animate-pulse flex items-center justify-center text-slate-400 text-sm">
+      რუკა იტვირთება...
+    </div>
+  ),
+});
 
 const DEFAULT_COORDINATES: Record<string, { lat: number; lng: number }> = {
   vazissubani: { lat: 41.6968, lng: 44.8475 },

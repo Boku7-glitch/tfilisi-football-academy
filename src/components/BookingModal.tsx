@@ -6,6 +6,7 @@ import { X, CreditCard, CheckCircle2, Shield, Calendar, MapPin, ChevronRight } f
 import { Coach } from '../data/mockData';
 import { useLanguage } from '../context/LanguageContext';
 import { useAcademy, AcademyGroup } from '../context/AcademyContext';
+import { useToast } from '../context/ToastContext';
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -30,6 +31,7 @@ export default function BookingModal({
 }: BookingModalProps) {
   const { language, t } = useLanguage();
   const { currentUser, groups, addPlayer, loginAs } = useAcademy();
+  const { showToast } = useToast();
   const router = useRouter();
 
   const [isSuccess, setIsSuccess] = useState(false);
@@ -59,6 +61,18 @@ export default function BookingModal({
 
   const handlePay = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!childFullName.trim() || childFullName.trim().length < 3) {
+      showToast('გთხოვთ შეიყვანოთ მოთამაშის სახელი და გვარი', 'error');
+      return;
+    }
+    if (parentPhone.trim() && parentPhone.replace(/\D/g, '').length < 9) {
+      showToast('გთხოვთ შეიყვანოთ სწორი ტელეფონის ნომერი', 'error');
+      return;
+    }
+    if (parentEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail.trim())) {
+      showToast('გთხოვთ შეიყვანოთ სწორი ელ-ფოსტა', 'error');
+      return;
+    }
     setLoading(true);
 
     setTimeout(() => {

@@ -20,6 +20,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { useAcademy } from '../context/AcademyContext';
+import { useToast } from '../context/ToastContext';
 import { firebaseService } from '../lib/firebase/service';
 import { isFirebaseConfigured } from '../lib/firebase/config';
 
@@ -31,6 +32,7 @@ interface AuthModalProps {
 
 export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: AuthModalProps) {
   const { loginAs, addPlayer, groups } = useAcademy();
+  const { showToast } = useToast();
   const router = useRouter();
 
   // Mode: Sign In vs Sign Up vs Forgot Password
@@ -117,17 +119,25 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
       return;
     }
 
-    if (!email) {
-      setErrorMsg('გთხოვთ შეიყვანოთ ელ-ფოსტა');
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email || !emailRegex.test(email.trim())) {
+      setErrorMsg('გთხოვთ შეიყვანოთ სწორი ელ-ფოსტის მისამართი');
       return;
     }
-    if (!password) {
-      setErrorMsg('გთხოვთ შეიყვანოთ პაროლი');
+    if (!password || password.length < 6) {
+      setErrorMsg('პაროლი უნდა შედგებოდეს მინიმუმ 6 სიმბოლოსგან');
       return;
     }
-    if (authMode === 'signup' && !fullName) {
-      setErrorMsg('გთხოვთ შეიყვანოთ სახელი და გვარი');
+    if (authMode === 'signup' && (!fullName || fullName.trim().length < 3)) {
+      setErrorMsg('გთხოვთ შეიყვანოთ სრული სახელი და გვარი');
       return;
+    }
+    if (authMode === 'signup' && phone.trim()) {
+      const digits = phone.replace(/\D/g, '');
+      if (digits.length < 9) {
+        setErrorMsg('გთხოვთ შეიყვანოთ სწორი ტელეფონის ნომერი (მინ. 9 ციფრი)');
+        return;
+      }
     }
 
     setIsLoading(true);
@@ -225,6 +235,24 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
 
     setIsLoading(false);
     setLoginSuccess(true);
+
+    showToast(
+      authMode === 'signup'
+        ? 'რეგისტრაცია წარმატებით დასრულდა!'
+        : 'ავტორიზაცია წარმატებით შესრულდა!',
+      'success'
+    );
+
+    // Fire-and-forget Gmail notification
+    fetch('/api/notify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: authMode === 'signup' ? 'signup' : 'signin',
+        email,
+        fullName: activeName,
+      }),
+    }).catch(() => {});
 
     setTimeout(() => {
       setIsClosing(true);

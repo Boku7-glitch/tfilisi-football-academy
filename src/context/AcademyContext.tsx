@@ -360,7 +360,7 @@ const INITIAL_PLAYERS: Player[] = [
     groupId: 'vark105-u7',
     groupName: 'ვარკეთილი U-7',
     coachId: 'c-vark-tbc',
-    coachName: 'შემოგვეწევა',
+    coachName: 'ლევან ბოტკოველი',
     locationId: 'varketili-105',
     locationName: 'ვარკეთილი (105-ე სკოლა)',
     parentName: 'თამარ ჯაფარიძე',
