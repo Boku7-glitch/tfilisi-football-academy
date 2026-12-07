@@ -30,7 +30,7 @@ export const portalHubItems: PortalHubItem[] = [
   },
   {
     id: 'groups',
-    titleKa: 'ჯგუფები',
+    titleKa: 'ჯგუფები / რეგისტრაცია',
     titleEn: 'SQUAD CATEGORIES',
     href: '/groups',
     iconType: 'groups'
