@@ -16,9 +16,19 @@ import {
   getDocs,
   query,
   where,
-  addDoc,
 } from 'firebase/firestore';
 import { auth, db, isFirebaseConfigured } from './config';
+import type { BillingRecord, Player } from '@/context/AcademyContext';
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function errorCode(error: unknown): string | undefined {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? String((error as { code: unknown }).code)
+    : undefined;
+}
 import {
   locationsData,
   teamGroupsData,
@@ -78,11 +88,12 @@ export const {
 } = catalogService;
 
 export const firebaseService = {
-  // 1. Sign Up User (Parent or Coach)
+  // 1. Sign Up User. Every new account is a parent; coaches and admins are promoted
+  // by changing users/{uid}.role in the Firebase console (users cannot change it themselves).
   async signUp(
       email: string,
       password: string,
-      userData: { fullName: string; role: 'parent' | 'coach'; phone?: string }
+      userData: { fullName: string; phone?: string }
   ) {
     if (!isFirebaseConfigured() || !auth || !db) {
       return {
@@ -99,17 +110,17 @@ export const firebaseService = {
       // Save user profile in Firestore 'users' collection
       await setDoc(doc(db, 'users', userCred.user.uid), {
         uid: userCred.user.uid,
-        email: email,
+        email: email.trim().toLowerCase(),
         fullName: userData.fullName,
-        role: userData.role,
+        role: 'parent',
         phone: userData.phone || '',
         createdAt: new Date().toISOString(),
       });
 
       return { success: true, user: userCred.user };
-    } catch (error: any) {
+    } catch (error) {
       console.error('Firebase sign up error:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: errorMessage(error) };
     }
   },
 
@@ -130,9 +141,9 @@ export const firebaseService = {
       const profileData = userDoc.exists() ? userDoc.data() : null;
 
       return { success: true, user: userCred.user, profile: profileData };
-    } catch (error: any) {
+    } catch (error) {
       console.error('Firebase sign in error:', error);
-      return { success: false, error: error.message };
+      return { success: false, error: errorMessage(error) };
     }
   },
 
@@ -162,42 +173,40 @@ export const firebaseService = {
         success: true,
         message: `პაროლის აღდგენის ინსტრუქცია გაგზავნილია თქვენს ელ-ფოსტაზე (${email}).`,
       };
-    } catch (error: any) {
+    } catch (error) {
       console.error('Firebase reset password error:', error);
       let errorMsg = 'პაროლის აღდგენა ვერ მოხერხდა. სცადეთ მოგვიანებით.';
-      if (error.code === 'auth/user-not-found') {
+      if (errorCode(error) === 'auth/user-not-found') {
         errorMsg = 'მომხმარებელი ამ ელ-ფოსტით ვერ მოიძებნა.';
-      } else if (error.code === 'auth/invalid-email') {
+      } else if (errorCode(error) === 'auth/invalid-email') {
         errorMsg = 'გთხოვთ შეიყვანოთ სწორი ელ-ფოსტის მისამართი.';
       }
       return { success: false, error: errorMsg };
     }
   },
 
-  // 5. Save Player to Firestore
-  async savePlayer(playerData: any) {
-    if (!isFirebaseConfigured() || !db) return null;
-    try {
-      const docRef = await addDoc(collection(db, 'players'), {
-        ...playerData,
-        createdAt: new Date().toISOString(),
-      });
-      return docRef.id;
-    } catch (e) {
-      console.error('Firestore save player error:', e);
-      return null;
-    }
-  },
-
   // 6. Get Players for Parent by Email
-  async getPlayersForParent(parentEmail: string) {
+  async getPlayersForParent(parentEmail: string): Promise<Player[]> {
     if (!isFirebaseConfigured() || !db) return [];
     try {
       const q = query(collection(db, 'players'), where('parentEmail', '==', parentEmail));
       const snapshot = await getDocs(q);
-      return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      return snapshot.docs.map((d) => ({ ...d.data(), id: d.id }) as Player);
     } catch (e) {
       console.error('Firestore get players error:', e);
+      return [];
+    }
+  },
+
+  // 6b. Get only the bills that belong to this parent's children
+  async getBillingForParent(parentEmail: string): Promise<BillingRecord[]> {
+    if (!isFirebaseConfigured() || !db) return [];
+    try {
+      const q = query(collection(db, 'billingRecords'), where('parentEmail', '==', parentEmail));
+      const snapshot = await getDocs(q);
+      return snapshot.docs.map((d) => ({ ...d.data(), id: d.id }) as BillingRecord);
+    } catch (e) {
+      console.error('Firestore get billing error:', e);
       return [];
     }
   },
@@ -210,6 +219,17 @@ export const firebaseService = {
       return userDoc.exists() ? userDoc.data() : null;
     } catch (e) {
       console.warn('Firestore getUserProfile failed:', e);
+      return null;
+    }
+  },
+
+  // 7b. ID token of the signed-in user, for calls to our own API routes
+  async getIdToken(): Promise<string | null> {
+    if (!isFirebaseConfigured() || !auth?.currentUser) return null;
+    try {
+      return await auth.currentUser.getIdToken();
+    } catch (e) {
+      console.warn('Firebase getIdToken failed:', e);
       return null;
     }
   },

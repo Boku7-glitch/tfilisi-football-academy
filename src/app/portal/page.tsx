@@ -17,19 +17,15 @@ import {
   ArrowLeft, 
   LogOut, 
   ShieldCheck, 
-  Zap, 
   Sparkles,
-  Phone,
-  Mail,
-  FileText,
   ChevronRight,
   Printer,
   Users,
-  Plus,
   Bell
 } from 'lucide-react';
-import { useAcademy, Player, BillingRecord, MatchEvent, getCurrentBillingPeriod } from '../../context/AcademyContext';
+import { useAcademy, BillingRecord, getCurrentBillingPeriod } from '../../context/AcademyContext';
 import AuthModal from '../../components/AuthModal';
+import Image from 'next/image';
 
 export default function UserPortalPage() {
   const { 
@@ -126,6 +122,8 @@ export default function UserPortalPage() {
   const [billingPeriod, setBillingPeriod] = useState({ month: 'დეკემბერი', year: 2026, dueDate: '2026-12-25' });
 
   useEffect(() => {
+    // Today's date must be read in the browser: this page is pre-rendered at build time.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setBillingPeriod(getCurrentBillingPeriod());
   }, []);
 
@@ -212,8 +210,10 @@ export default function UserPortalPage() {
             <div className="flex items-center gap-3">
               <Link href="/" className="flex items-center gap-2 group">
                 <div className="w-10 h-10 rounded-full bg-white p-1 border-2 border-blue-400 flex items-center justify-center shrink-0">
-                  <img
+                  <Image
                     src="/logo/tfilisi-crest-navy.svg"
+                    width={96}
+                    height={96}
                     alt="ტფილისი"
                     className="w-full h-full object-contain"
                   />

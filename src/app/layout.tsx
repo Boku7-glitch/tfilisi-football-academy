@@ -3,6 +3,9 @@ import "./globals.css";
 import Providers from "../components/Providers";
 
 export const metadata: Metadata = {
+  // Public address of the site (set NEXT_PUBLIC_SITE_URL in .env.local / on the host), used for
+  // absolute links in social previews and the sitemap.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: {
     default: "ტფილისის საფეხბურთო აკადემია | Tfilisi Football Academy",
     template: "%s | ტფილისის საფეხბურთო აკადემია",

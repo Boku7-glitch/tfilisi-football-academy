@@ -1,0 +1,131 @@
+rules_version = '2';
+
+// Firestore security rules for the Tfilisi Football Academy site.
+// Paste this whole file into: Firebase console → Firestore Database → Rules → Publish.
+//
+// Roles live in users/{uid}.role: 'parent' (every new sign-up), 'coach' or 'admin'.
+// To make someone a coach or admin, edit their users/{uid} document in the Firebase console.
+// Nobody can change their own role from the website.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasProfile() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isStaff() {
+      return signedIn() && hasProfile() && myProfile().role in ['admin', 'coach'];
+    }
+
+    function isAdmin() {
+      return signedIn() && hasProfile() && myProfile().role == 'admin';
+    }
+
+    // Only these fields may change (used for the parent-side payment update).
+    function onlyChanges(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    // ── Public website content: anyone can read, only coaches/admins can edit ──
+    match /locations/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /coaches/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /staff/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /news/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+    match /teamGroups/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    // ── User profiles ──
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+
+      // Sign-up: you can only create your own profile, and only as a parent.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'parent'
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'fullName', 'role', 'phone', 'createdAt']);
+
+      // You can edit your own name/phone, never your role, uid or email.
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'uid', 'email']);
+
+      // Admins can manage every profile.
+      allow update, delete: if isAdmin();
+    }
+
+    // ── Players (children) ──
+    match /players/{id} {
+      // Coaches/admins see everyone; a parent sees only children registered with their email.
+      allow read: if isStaff()
+        || (signedIn() && resource.data.parentEmail == myEmail());
+
+      // A signed-in parent can register a child under their own email. Visitors without an account cannot.
+      allow create: if isStaff()
+        || (signedIn() && request.resource.data.parentEmail == myEmail());
+
+      // TEMPORARY (until real online payments): the portal's "pay" button lets a parent mark their own
+      // child as paid. Replace this with a server-side payment confirmation when payments are reworked.
+      allow update: if isStaff()
+        || (signedIn()
+            && resource.data.parentEmail == myEmail()
+            && onlyChanges(['paymentStatus', 'lastPaymentDate']));
+
+      allow delete: if isStaff();
+    }
+
+    // ── Bills ──
+    match /billingRecords/{id} {
+      allow read: if isStaff()
+        || (signedIn() && resource.data.parentEmail == myEmail());
+
+      allow create: if isStaff()
+        || (signedIn() && request.resource.data.parentEmail == myEmail());
+
+      // TEMPORARY (see players above): a parent can mark their own bill as paid.
+      allow update: if isStaff()
+        || (signedIn()
+            && resource.data.parentEmail == myEmail()
+            && onlyChanges(['status', 'paidAt', 'paymentMethod', 'transactionId']));
+
+      allow delete: if isStaff();
+    }
+
+    // ── Match / tournament schedule: signed-in members can read, coaches/admins edit ──
+    match /matchEvents/{id} {
+      allow read: if signedIn();
+      allow write: if isStaff();
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

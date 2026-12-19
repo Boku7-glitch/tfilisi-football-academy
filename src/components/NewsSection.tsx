@@ -84,9 +84,9 @@ export default function NewsSection({ onReadArticle }: NewsSectionProps) {
             <div className="text-[10px] sm:text-xs font-mono font-bold tracking-widest text-blue-600 uppercase mb-1">
               {'// CLUB DISPATCHES & PRESS'}
             </div>
-            <h2 className="text-xl sm:text-3xl font-black text-[#061325] tracking-tight">
+            <h1 className="text-xl sm:text-3xl font-black text-[#061325] tracking-tight">
               {t.news.title}
-            </h2>
+            </h1>
           </div>
           <p className="mt-1 md:mt-0 text-xs text-slate-500 max-w-md">
             {t.news.subtitle}
@@ -105,6 +105,8 @@ export default function NewsSection({ onReadArticle }: NewsSectionProps) {
               >
                 {/* Image */}
                 <div className="relative aspect-16/10 overflow-hidden bg-slate-900">
+                  {/* News photos can be any URL an admin pastes in, so they are not run through next/image. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={item.image}
                     alt={article.title}
@@ -161,6 +163,8 @@ export default function NewsSection({ onReadArticle }: NewsSectionProps) {
         >
           <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden modal-box-in max-h-[90vh] flex flex-col">
             <div className="relative aspect-16/8 bg-slate-900 shrink-0 overflow-hidden">
+              {/* News photos can be any URL an admin pastes in, so they are not run through next/image. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={selectedArticle.image}
                 alt={selectedArticle.title}

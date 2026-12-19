@@ -97,6 +97,8 @@ export interface MatchEvent {
 export interface BillingRecord {
   id: string;
   playerId: string;
+  /** Lower-case email of the player's parent; lets parents load only their own bills. */
+  parentEmail?: string;
   playerName: string;
   groupName: string;
   month: string;
@@ -578,17 +580,26 @@ const INITIAL_BILLING: BillingRecord[] = [
 
 const AcademyContext = createContext<AcademyContextType | undefined>(undefined);
 
+// When Firebase is configured, Firestore is the only source of truth for people, matches and bills:
+// the signed-in user and their role come from Firebase Auth + the users/{uid} profile, never from
+// localStorage, and operational data is never cached in the browser (shared computers, tampering).
+// The demo seed data and localStorage persistence are only used in local mode (no Firebase config).
+const FIREBASE_MODE = isFirebaseConfigured();
+
 export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
-  const [players, setPlayers] = useState<Player[]>(INITIAL_PLAYERS);
+  const [players, setPlayers] = useState<Player[]>(FIREBASE_MODE ? [] : INITIAL_PLAYERS);
   const [groups, setGroups] = useState<AcademyGroup[]>(INITIAL_GROUPS);
-  const [matchEvents, setMatchEvents] = useState<MatchEvent[]>(INITIAL_MATCHES);
-  const [billingRecords, setBillingRecords] = useState<BillingRecord[]>(INITIAL_BILLING);
+  const [matchEvents, setMatchEvents] = useState<MatchEvent[]>(FIREBASE_MODE ? [] : INITIAL_MATCHES);
+  const [billingRecords, setBillingRecords] = useState<BillingRecord[]>(FIREBASE_MODE ? [] : INITIAL_BILLING);
   const [news, setNews] = useState<NewsItem[]>(initialNewsData);
   const [coaches, setCoaches] = useState<Coach[]>(initialCoachesData);
   const [staff, setStaff] = useState<StaffMember[]>(initialStaffData);
   const [locations, setLocations] = useState<LocationItem[]>(initialLocationsData);
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [storageLoaded, setStorageLoaded] = useState(false);
+  // In Firebase mode we wait for the first auth callback before pages decide who the user is.
+  const [authReady, setAuthReady] = useState(!FIREBASE_MODE);
+  const isLoaded = storageLoaded && authReady;
 
   // Load from localStorage & hydrate catalog from Firestore on client mount
   useEffect(() => {
@@ -626,12 +637,24 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         try { localStorage.removeItem(k); } catch {}
       });
 
-      const storedUser = localStorage.getItem(STORAGE_KEYS.USER);
+      if (FIREBASE_MODE) {
+        // Drop anything an older version of the site cached about people, bills or the signed-in user.
+        [STORAGE_KEYS.USER, STORAGE_KEYS.PLAYERS, STORAGE_KEYS.MATCHES, STORAGE_KEYS.BILLING].forEach((k) => {
+          try { localStorage.removeItem(k); } catch {}
+        });
+      }
+
+      // Local mode only: restore the demo session and operational data from this browser.
+      const storedUser = FIREBASE_MODE ? null : localStorage.getItem(STORAGE_KEYS.USER);
+      // Reading localStorage must happen after mount (it does not exist during server rendering).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (storedUser) setCurrentUser(JSON.parse(storedUser));
 
       // Players: prefer v5, otherwise migrate user-created records from v4 while keeping fresh seed records
-      const storedPlayersV5 = localStorage.getItem(STORAGE_KEYS.PLAYERS);
-      if (storedPlayersV5) {
+      const storedPlayersV5 = FIREBASE_MODE ? null : localStorage.getItem(STORAGE_KEYS.PLAYERS);
+      if (FIREBASE_MODE) {
+        // Firestore data is loaded after sign-in (see onAuthStateChanged below).
+      } else if (storedPlayersV5) {
         const parsed: Player[] = JSON.parse(storedPlayersV5);
         setPlayers(parsed.map(migratePlayer));
       } else {
@@ -643,8 +666,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const storedMatchesV5 = localStorage.getItem(STORAGE_KEYS.MATCHES);
-      if (storedMatchesV5) {
+      const storedMatchesV5 = FIREBASE_MODE ? null : localStorage.getItem(STORAGE_KEYS.MATCHES);
+      if (FIREBASE_MODE) {
+        // Loaded from Firestore after sign-in.
+      } else if (storedMatchesV5) {
         const parsed: MatchEvent[] = JSON.parse(storedMatchesV5);
         setMatchEvents(parsed.map((m) => ({ ...m, groupId: normalizeGroupId(m.groupId) })));
       } else {
@@ -658,8 +683,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const storedBillingV5 = localStorage.getItem(STORAGE_KEYS.BILLING);
-      if (storedBillingV5) {
+      const storedBillingV5 = FIREBASE_MODE ? null : localStorage.getItem(STORAGE_KEYS.BILLING);
+      if (FIREBASE_MODE) {
+        // Loaded from Firestore after sign-in.
+      } else if (storedBillingV5) {
         setBillingRecords(JSON.parse(storedBillingV5));
       } else {
         const legacyBillingV4 = localStorage.getItem('tfilisi_billing_v4');
@@ -695,7 +722,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       console.error('Error loading academy state from localStorage', e);
     } finally {
-      setIsLoaded(true);
+      setStorageLoaded(true);
     }
 
     // Hydrate public catalog from Firestore (falls back to mockData when empty/offline)
@@ -720,61 +747,96 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         });
     }
 
-    // Sync Firebase Auth state & protected operational collections when signed in
+    // Firestore records win; records created in this session that Firestore has not returned yet are kept.
+    const mergeById = <T extends { id: string }>(fetched: T[], prev: T[]): T[] => {
+      const fetchedIds = new Set(fetched.map((item) => item.id));
+      return [...prev.filter((item) => !fetchedIds.has(item.id)), ...fetched];
+    };
+
+    const clearOperationalData = () => {
+      setPlayers([]);
+      setMatchEvents([]);
+      setBillingRecords([]);
+    };
+
+    // Sync Firebase Auth state & protected operational collections when signed in.
+    // The role always comes from the users/{uid} profile in Firestore (which users cannot edit
+    // themselves, see firestore.rules), never from the browser.
+    let lastUid: string | null = null;
     const unsubscribeAuth = firebaseService.onAuthStateChanged(async (fbUser) => {
-      if (!isMounted || !fbUser) return;
+      if (!isMounted) return;
+
+      if (!fbUser) {
+        lastUid = null;
+        setCurrentUser(null);
+        clearOperationalData();
+        setAuthReady(true);
+        return;
+      }
+
+      if (lastUid !== null && lastUid !== fbUser.uid) {
+        // A different account signed in on this tab: forget the previous account's data.
+        clearOperationalData();
+      }
+      lastUid = fbUser.uid;
 
       const profile = await firebaseService.getUserProfile(fbUser.uid);
+      if (!isMounted) return;
       const role: UserRole =
         profile?.role === 'admin' || profile?.role === 'coach' || profile?.role === 'parent'
           ? profile.role
           : 'parent';
       const displayName = profile?.fullName || fbUser.displayName || (role === 'coach' ? 'მწვრთნელი' : 'აკადემიის წევრი');
+      const email = (fbUser.email || '').toLowerCase();
 
-      setCurrentUser((prev) => ({
-        id: fbUser.uid,
-        name: displayName,
-        email: fbUser.email || prev?.email || '',
-        role,
-        phone: profile?.phone || prev?.phone || '',
-        avatar: displayName.substring(0, 2).toUpperCase(),
-        assignedPlayerId: prev?.assignedPlayerId,
-        assignedGroupId: role === 'coach' ? (prev?.assignedGroupId || 'vaz-u12') : undefined,
-      }));
+      setCurrentUser((prev) => {
+        const sameUser = prev?.id === fbUser.uid;
+        return {
+          id: fbUser.uid,
+          name: displayName,
+          email,
+          role,
+          phone: profile?.phone || (sameUser ? prev?.phone : '') || '',
+          avatar: displayName.substring(0, 2).toUpperCase(),
+          assignedPlayerId: sameUser ? prev?.assignedPlayerId : undefined,
+          assignedGroupId: role === 'coach' ? ((sameUser && prev?.assignedGroupId) || 'vaz-u12') : undefined,
+        };
+      });
+      setAuthReady(true);
 
-      // Fetch operational collections from Firestore if available
+      // Fetch operational collections from Firestore
       if (role === 'admin' || role === 'coach') {
         const [fbPlayers, fbMatches, fbBilling] = await Promise.all([
           firebaseService.fetchCollection<Player>('players'),
           firebaseService.fetchCollection<MatchEvent>('matchEvents'),
           firebaseService.fetchCollection<BillingRecord>('billingRecords'),
         ]);
-        if (!isMounted) return;
-        if (fbPlayers && fbPlayers.length > 0) setPlayers(fbPlayers.map(migratePlayer));
-        if (fbMatches && fbMatches.length > 0) setMatchEvents(fbMatches);
-        if (fbBilling && fbBilling.length > 0) setBillingRecords(fbBilling);
-      } else if (fbUser.email) {
-        const [parentPlayers, fbMatches, fbBilling] = await Promise.all([
-          firebaseService.getPlayersForParent(fbUser.email),
-          firebaseService.fetchCollection<MatchEvent>('matchEvents'),
-          firebaseService.fetchCollection<BillingRecord>('billingRecords'),
-        ]);
-        if (!isMounted) return;
-        if (parentPlayers.length > 0) {
-          setPlayers((prev) => {
-            const existingIds = new Set(prev.map((p) => p.id));
-            const merged = [...prev];
-            for (const p of parentPlayers as Player[]) {
-              const normalized = migratePlayer(p);
-              if (!existingIds.has(normalized.id)) {
-                merged.unshift(normalized);
-              }
-            }
-            return merged;
-          });
+        if (!isMounted || lastUid !== fbUser.uid) return;
+        const staffPlayers = (fbPlayers || []).map(migratePlayer);
+        if (fbPlayers) setPlayers((prev) => mergeById(staffPlayers, prev));
+        if (fbMatches) setMatchEvents((prev) => mergeById(fbMatches, prev));
+        if (fbBilling) {
+          setBillingRecords((prev) => mergeById(fbBilling, prev));
+
+          // One-time fix for bills created before parentEmail was stored on them:
+          // parents can only load bills that carry their email (see firestore.rules).
+          const emailByPlayer = new Map(staffPlayers.map((p) => [p.id, (p.parentEmail || '').trim().toLowerCase()]));
+          fbBilling
+            .filter((b) => !b.parentEmail && emailByPlayer.get(b.playerId))
+            .forEach((b) => {
+              firebaseService.saveDocument('billingRecords', b.id, { parentEmail: emailByPlayer.get(b.playerId) });
+            });
         }
-        if (fbMatches && fbMatches.length > 0) setMatchEvents(fbMatches);
-        if (fbBilling && fbBilling.length > 0) setBillingRecords(fbBilling);
+      } else if (email) {
+        const [parentPlayers, fbMatches, parentBilling] = await Promise.all([
+          firebaseService.getPlayersForParent(email),
+          firebaseService.fetchCollection<MatchEvent>('matchEvents'),
+          firebaseService.getBillingForParent(email),
+        ]);
+        if (!isMounted || lastUid !== fbUser.uid) return;
+        setPlayers((prev) => mergeById(parentPlayers.map(migratePlayer), prev));
+        if (fbMatches) setMatchEvents((prev) => mergeById(fbMatches, prev));
+        setBillingRecords((prev) => mergeById(parentBilling, prev));
       }
     });
 
@@ -788,15 +850,18 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!isLoaded) return;
     try {
-      if (currentUser) {
-        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
-      } else {
-        localStorage.removeItem(STORAGE_KEYS.USER);
+      // People, matches, bills and the session are only kept in the browser in local mode.
+      if (!FIREBASE_MODE) {
+        if (currentUser) {
+          localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(currentUser));
+        } else {
+          localStorage.removeItem(STORAGE_KEYS.USER);
+        }
+        localStorage.setItem(STORAGE_KEYS.PLAYERS, JSON.stringify(players));
+        localStorage.setItem(STORAGE_KEYS.MATCHES, JSON.stringify(matchEvents));
+        localStorage.setItem(STORAGE_KEYS.BILLING, JSON.stringify(billingRecords));
       }
-      localStorage.setItem(STORAGE_KEYS.PLAYERS, JSON.stringify(players));
       localStorage.setItem(STORAGE_KEYS.GROUPS, JSON.stringify(groups));
-      localStorage.setItem(STORAGE_KEYS.MATCHES, JSON.stringify(matchEvents));
-      localStorage.setItem(STORAGE_KEYS.BILLING, JSON.stringify(billingRecords));
       localStorage.setItem(STORAGE_KEYS.NEWS, JSON.stringify(news));
       localStorage.setItem(STORAGE_KEYS.COACHES, JSON.stringify(coaches));
       localStorage.setItem(STORAGE_KEYS.STAFF, JSON.stringify(staff));
@@ -826,6 +891,12 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     setCurrentUser(null);
+    if (FIREBASE_MODE) {
+      // Don't leave the previous account's people and bills in memory on a shared computer.
+      setPlayers([]);
+      setMatchEvents([]);
+      setBillingRecords([]);
+    }
     firebaseService.signOut().catch(console.warn);
   };
 
@@ -860,6 +931,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
 
     const newPlayer: Player = {
       ...playerData,
+      // Stored in lower case so it matches the signed-in email exactly (queries and firestore.rules).
+      parentEmail: (playerData.parentEmail || '').trim().toLowerCase(),
       id: playerId,
       createdAt: playerData.createdAt ?? Date.now(),
       lastPaymentDate: isPaid ? todayStr : playerData.lastPaymentDate,
@@ -872,6 +945,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     const newBill: BillingRecord = {
       id: `bill-${Date.now()}`,
       playerId: newPlayer.id,
+      parentEmail: newPlayer.parentEmail,
       playerName: `${newPlayer.firstName} ${newPlayer.lastName}`,
       groupName: newPlayer.groupName,
       month: period.month,
@@ -891,7 +965,11 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     return newPlayer;
   };
 
-  const updatePlayer = (id: string, updates: Partial<Player>) => {
+  const updatePlayer = (id: string, rawUpdates: Partial<Player>) => {
+    const updates: Partial<Player> =
+      rawUpdates.parentEmail !== undefined
+        ? { ...rawUpdates, parentEmail: rawUpdates.parentEmail.trim().toLowerCase() }
+        : rawUpdates;
     setPlayers(prev =>
       prev.map(p => {
         if (p.id !== id) return p;
@@ -899,6 +977,15 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       })
     );
     firebaseService.saveDocument('players', id, updates);
+
+    // Keep the parent's email on the player's bills in step, so the parent can still see them.
+    if (updates.parentEmail !== undefined) {
+      const newEmail = updates.parentEmail;
+      setBillingRecords(prev => prev.map(b => (b.playerId === id ? { ...b, parentEmail: newEmail } : b)));
+      billingRecords
+        .filter(b => b.playerId === id)
+        .forEach(b => firebaseService.saveDocument('billingRecords', b.id, { parentEmail: newEmail }));
+    }
 
     // Keep billing records synced if name, groupName, or monthlyFee changed
     if (updates.firstName || updates.lastName || updates.groupName || updates.monthlyFee !== undefined) {

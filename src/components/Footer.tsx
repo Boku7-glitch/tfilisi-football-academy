@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { useLanguage } from '../context/LanguageContext';
+import Image from 'next/image';
 
 export default function Footer() {
   const { t } = useLanguage();
@@ -21,8 +22,10 @@ export default function Footer() {
             {/* Tfilisi Football Academy */}
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center p-1.5 border-2 border-blue-600 shadow-sm shrink-0">
-                <img
+                <Image
                   src="/logo/tfilisi-crest-white.svg"
+                  width={96}
+                  height={96}
                   alt="ტფილისი"
                   className="w-full h-full object-contain filter drop-shadow-sm"
                 />
@@ -40,8 +43,10 @@ export default function Footer() {
             {/* Technical Partner (Kelme) */}
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-xl bg-slate-900 flex items-center justify-center p-1.5 border-2 border-blue-600 shadow-sm shrink-0">
-                <img
+                <Image
                   src="/logo/kelme-seeklogo-white.png"
+                  width={96}
+                  height={96}
                   alt="კელმე"
                   className="w-full h-full object-contain filter drop-shadow-sm"
                 />
