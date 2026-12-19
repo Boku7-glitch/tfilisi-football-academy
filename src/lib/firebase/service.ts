@@ -2,6 +2,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
+  sendEmailVerification,
+  reload,
   signOut as fbSignOut,
   updateProfile,
   onAuthStateChanged as fbOnAuthStateChanged,
@@ -117,6 +119,15 @@ export const firebaseService = {
         createdAt: new Date().toISOString(),
       });
 
+      // Ask the new parent to confirm their email. Until they do, firestore.rules hide
+      // children and bills from them, so nobody can see a child by signing up with someone else's email.
+      try {
+        auth.languageCode = 'ka';
+        await sendEmailVerification(userCred.user);
+      } catch (e) {
+        console.warn('Firebase sendEmailVerification failed:', e);
+      }
+
       return { success: true, user: userCred.user };
     } catch (error) {
       console.error('Firebase sign up error:', error);
@@ -182,6 +193,42 @@ export const firebaseService = {
         errorMsg = 'გთხოვთ შეიყვანოთ სწორი ელ-ფოსტის მისამართი.';
       }
       return { success: false, error: errorMsg };
+    }
+  },
+
+  // 5. Send the "confirm your email" link again to the signed-in user
+  async sendVerificationEmail() {
+    if (!isFirebaseConfigured() || !auth?.currentUser) {
+      return { success: false, error: 'გთხოვთ ჯერ შეხვიდეთ სისტემაში.' };
+    }
+    try {
+      auth.languageCode = 'ka';
+      await sendEmailVerification(auth.currentUser);
+      return { success: true };
+    } catch (error) {
+      console.warn('Firebase sendEmailVerification failed:', error);
+      return {
+        success: false,
+        error:
+          errorCode(error) === 'auth/too-many-requests'
+            ? 'ბმული ახლახან გაიგზავნა. გთხოვთ, რამდენიმე წუთში სცადოთ თავიდან.'
+            : 'ბმულის გაგზავნა ვერ მოხერხდა. სცადეთ მოგვიანებით.',
+      };
+    }
+  },
+
+  // 5b. Check whether the signed-in user has clicked the confirmation link in the meantime.
+  // The ID token is refreshed as well, so firestore.rules see email_verified == true right away.
+  async refreshEmailVerified(): Promise<boolean> {
+    if (!isFirebaseConfigured() || !auth?.currentUser) return false;
+    try {
+      await reload(auth.currentUser);
+      if (!auth.currentUser.emailVerified) return false;
+      await auth.currentUser.getIdToken(true);
+      return true;
+    } catch (e) {
+      console.warn('Firebase reload failed:', e);
+      return false;
     }
   },
 

@@ -6,6 +6,9 @@ rules_version = '2';
 // Roles live in users/{uid}.role: 'parent' (every new sign-up), 'coach' or 'admin'.
 // To make someone a coach or admin, edit their users/{uid} document in the Firebase console.
 // Nobody can change their own role from the website.
+//
+// Parents must confirm their email (the link Firebase sends at sign-up) before they can see
+// children and bills registered with that email.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -16,6 +19,16 @@ service cloud.firestore {
 
     function myEmail() {
       return request.auth.token.email.lower();
+    }
+
+    // True once the user clicked the confirmation link Firebase emailed them.
+    function verified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    // A signed-in, email-confirmed user whose email matches the record.
+    function ownsRecord() {
+      return signedIn() && verified() && resource.data.parentEmail == myEmail();
     }
 
     function myProfile() {
@@ -82,37 +95,33 @@ service cloud.firestore {
 
     // ── Players (children) ──
     match /players/{id} {
-      // Coaches/admins see everyone; a parent sees only children registered with their email.
-      allow read: if isStaff()
-        || (signedIn() && resource.data.parentEmail == myEmail());
+      // Coaches/admins see everyone; a parent sees only children registered with their (confirmed) email.
+      allow read: if isStaff() || ownsRecord();
 
       // A signed-in parent can register a child under their own email. Visitors without an account cannot.
+      // (Allowed before the email is confirmed, so sign-up + registration works in one go; the parent
+      // only sees the child after confirming.)
       allow create: if isStaff()
         || (signedIn() && request.resource.data.parentEmail == myEmail());
 
       // TEMPORARY (until real online payments): the portal's "pay" button lets a parent mark their own
       // child as paid. Replace this with a server-side payment confirmation when payments are reworked.
       allow update: if isStaff()
-        || (signedIn()
-            && resource.data.parentEmail == myEmail()
-            && onlyChanges(['paymentStatus', 'lastPaymentDate']));
+        || (ownsRecord() && onlyChanges(['paymentStatus', 'lastPaymentDate']));
 
       allow delete: if isStaff();
     }
 
     // ── Bills ──
     match /billingRecords/{id} {
-      allow read: if isStaff()
-        || (signedIn() && resource.data.parentEmail == myEmail());
+      allow read: if isStaff() || ownsRecord();
 
       allow create: if isStaff()
         || (signedIn() && request.resource.data.parentEmail == myEmail());
 
       // TEMPORARY (see players above): a parent can mark their own bill as paid.
       allow update: if isStaff()
-        || (signedIn()
-            && resource.data.parentEmail == myEmail()
-            && onlyChanges(['status', 'paidAt', 'paymentMethod', 'transactionId']));
+        || (ownsRecord() && onlyChanges(['status', 'paidAt', 'paymentMethod', 'transactionId']));
 
       allow delete: if isStaff();
     }
