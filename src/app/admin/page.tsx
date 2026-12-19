@@ -25,7 +25,7 @@ import {
   FileText,
   Lock
 } from 'lucide-react';
-import { useAcademy, Player, MatchEvent, getCurrentBillingPeriod } from '../../context/AcademyContext';
+import { useAcademy, Player, MatchEvent, BillingRecord, getCurrentBillingPeriod } from '../../context/AcademyContext';
 import AuthModal from '../../components/AuthModal';
 import Image from 'next/image';
 
@@ -405,12 +405,114 @@ export default function AdminPage() {
     );
   }
 
+  // Shared by the roster table (tablet/desktop) and the roster cards (phones).
+  const renderPaymentStatus = (status: Player['paymentStatus']) => (
+    <>
+      {status === 'paid' && (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <CheckCircle className="w-3 h-3" /> გადახდილი
+        </span>
+      )}
+      {status === 'pending' && (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
+          <Clock className="w-3 h-3" /> მოლოდინში
+        </span>
+      )}
+      {status === 'overdue' && (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-red-50 text-red-700 border border-red-200">
+          <AlertTriangle className="w-3 h-3" /> დავალიანება
+        </span>
+      )}
+    </>
+  );
+
+  const renderPlayerActions = (player: Player) => (
+    <div className="flex items-center justify-end gap-1.5">
+      {player.paymentStatus === 'overdue' && (
+        <button
+          type="button"
+          onClick={() => {
+            const res = sendPaymentReminder(player.id);
+            showToast(res.message);
+          }}
+          className="p-2 md:p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition-colors"
+          title="შეხსენების გაგზავნა"
+          aria-label="შეხსენების გაგზავნა"
+        >
+          <Send className="w-4 h-4 md:w-3.5 md:h-3.5" />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => handleEditPlayerClick(player)}
+        className="p-2 md:p-1.5 rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors"
+        title="რედაქტირება"
+        aria-label="რედაქტირება"
+      >
+        <Edit className="w-4 h-4 md:w-3.5 md:h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          if (confirm(`დარწმუნებული ხართ რომ გსურთ ${player.firstName} ${player.lastName}-ის წაშლა?`)) {
+            deletePlayer(player.id);
+            showToast(`მოთამაშე წაიშალა.`);
+          }
+        }}
+        className="p-2 md:p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-red-600 transition-colors"
+        title="წაშლა"
+        aria-label="წაშლა"
+      >
+        <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5" />
+      </button>
+    </div>
+  );
+
+  // Shared by the billing table (tablet/desktop) and the billing cards (phones).
+  const renderBillStatus = (status: BillingRecord['status']) => (
+    <>
+      {status === 'paid' && (
+        <span className="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-emerald-100 text-emerald-800">
+          გადახდილი
+        </span>
+      )}
+      {status === 'pending' && (
+        <span className="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-blue-100 text-blue-800">
+          მოლოდინში
+        </span>
+      )}
+      {status === 'overdue' && (
+        <span className="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-red-100 text-red-800">
+          დავალიანება
+        </span>
+      )}
+    </>
+  );
+
+  const renderBillAction = (record: BillingRecord) =>
+    record.status !== 'paid' ? (
+      <button
+        type="button"
+        onClick={() => {
+          markRecordPaidManually(record.id);
+          showToast(`✅ ინვოისი #${record.receiptNumber} მონიშნულია გადახდილად.`);
+        }}
+        className="px-3 py-2 md:px-2.5 md:py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition-colors"
+      >
+        გადახდილად მონიშვნა
+      </button>
+    ) : (
+      <span className="text-[11px] text-slate-400 font-mono">
+        #{record.transactionId}
+      </span>
+    );
+
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col selection:bg-blue-600 selection:text-white">
       
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-md p-4 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 sm:max-w-md p-4 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-3 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <Bell className="w-5 h-5 text-emerald-400 shrink-0" />
           <span className="text-xs sm:text-sm font-semibold">{toastMessage}</span>
         </div>
@@ -419,12 +521,13 @@ export default function AdminPage() {
       {/* Top Admin Header Bar */}
       <header className="bg-[#061325] border-b border-slate-800 text-white sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16 sm:h-20 gap-4">
-            
+          {/* min-h instead of a fixed height: on phones the title wraps instead of being clipped */}
+          <div className="flex items-center justify-between min-h-16 sm:h-20 py-2 sm:py-0 gap-3 sm:gap-4">
+
             {/* Left: Brand & Title */}
-            <div className="flex items-center gap-3">
-              <Link href="/" className="flex items-center gap-2 group">
-                <div className="w-10 h-10 rounded-full bg-white p-1 border-2 border-blue-400 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+              <Link href="/" className="flex items-center gap-2 group shrink-0">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white p-1 border-2 border-blue-400 flex items-center justify-center shrink-0">
                   <Image
                     src="/logo/tfilisi-crest-navy.svg"
                     width={96}
@@ -434,24 +537,24 @@ export default function AdminPage() {
                   />
                 </div>
               </Link>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-black text-sm sm:text-base tracking-tight uppercase">
+                  <span className="font-black text-xs sm:text-base tracking-tight uppercase leading-tight break-words">
                     სამწვრთნელო და სამენეჯერო პანელი
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 text-[10px] font-mono font-bold border border-blue-500/30">
+                  <span className="hidden md:inline-block shrink-0 px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 text-[10px] font-mono font-bold border border-blue-500/30">
                     COACH & SQUAD
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p className="hidden sm:block text-[11px] text-slate-400">
                   სისტემის მართვა · სამწვრთნელო შტაბი & მენეჯმენტი
                 </p>
               </div>
             </div>
 
             {/* Right: Profile Badge & Back to Site */}
-            <div className="flex items-center gap-2 sm:gap-3">
-              
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+
               {/* Profile Badge */}
               <div className="hidden sm:flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
                 <Award className="w-4 h-4 text-sky-400" />
@@ -466,7 +569,8 @@ export default function AdminPage() {
               {/* Back to Public Site */}
               <Link
                 href="/"
-                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+                className="h-8 px-2.5 sm:px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+                aria-label="საიტზე დაბრუნება"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">საიტზე დაბრუნება</span>
@@ -498,18 +602,18 @@ export default function AdminPage() {
         </div>
 
         {/* Admin Navigation Tabs */}
-        <div className="bg-[#030e1d] px-4 sm:px-8 border-t border-slate-800/80 overflow-x-auto">
-          <div className="max-w-7xl mx-auto flex gap-1 sm:gap-2">
+        <div className="bg-[#030e1d] px-2 sm:px-8 border-t border-slate-800/80 sm:overflow-x-auto">
+          <div className="max-w-7xl mx-auto grid grid-cols-2 sm:flex gap-x-1 sm:gap-2">
             
             <button
               onClick={() => setActiveTab('roster')}
-              className={`px-3.5 sm:px-4 py-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+              className={`px-2.5 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-sm font-black border-b-2 transition-all flex items-center gap-1.5 sm:gap-2 text-left leading-tight sm:whitespace-nowrap ${
                 activeTab === 'roster'
                   ? 'border-blue-500 text-white bg-white/5'
                   : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Users className="w-4 h-4 text-blue-400" />
+              <Users className="w-4 h-4 shrink-0 text-blue-400" />
               <span>ბავშვების სია & ჯგუფები</span>
               <span className="text-[10px] px-1.5 py-0.2 bg-blue-600/40 text-blue-200 rounded-full font-mono">
                 {players.length}
@@ -518,30 +622,30 @@ export default function AdminPage() {
 
             <button
               onClick={() => setActiveTab('finance')}
-              className={`px-3.5 sm:px-4 py-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+              className={`px-2.5 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-sm font-black border-b-2 transition-all flex items-center gap-1.5 sm:gap-2 text-left leading-tight sm:whitespace-nowrap ${
                 activeTab === 'finance'
                   ? 'border-blue-500 text-white bg-white/5'
                   : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
-              <CreditCard className="w-4 h-4 text-emerald-400" />
+              <CreditCard className="w-4 h-4 shrink-0 text-emerald-400" />
               <span>ფინანსური რეპორტინგი</span>
               {debtorsList.length > 0 && (
-                <span className="text-[10px] px-1.5 py-0.2 bg-red-500 text-white rounded-full font-mono animate-pulse">
-                  {debtorsList.length} დავალიანება
+                <span className="shrink-0 text-[10px] px-1.5 py-0.2 bg-red-500 text-white rounded-full font-mono animate-pulse">
+                  {debtorsList.length}<span className="hidden sm:inline"> დავალიანება</span>
                 </span>
               )}
             </button>
 
             <button
               onClick={() => setActiveTab('matches')}
-              className={`px-3.5 sm:px-4 py-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+              className={`px-2.5 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-sm font-black border-b-2 transition-all flex items-center gap-1.5 sm:gap-2 text-left leading-tight sm:whitespace-nowrap ${
                 activeTab === 'matches'
                   ? 'border-blue-500 text-white bg-white/5'
                   : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Calendar className="w-4 h-4 text-amber-400" />
+              <Calendar className="w-4 h-4 shrink-0 text-amber-400" />
               <span>მწვრთნელის მოდული (მატჩები)</span>
               <span className="text-[10px] px-1.5 py-0.2 bg-slate-700 text-slate-300 rounded-full font-mono">
                 {matchEvents.length}
@@ -550,13 +654,13 @@ export default function AdminPage() {
 
             <button
               onClick={() => setActiveTab('cms')}
-              className={`px-3.5 sm:px-4 py-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+              className={`px-2.5 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-sm font-black border-b-2 transition-all flex items-center gap-1.5 sm:gap-2 text-left leading-tight sm:whitespace-nowrap ${
                 activeTab === 'cms'
                   ? 'border-blue-500 text-white bg-white/5'
                   : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Award className="w-4 h-4 text-purple-400" />
+              <Award className="w-4 h-4 shrink-0 text-purple-400" />
               <span>აკადემიის მართვა (CMS)</span>
             </button>
 
@@ -574,8 +678,8 @@ export default function AdminPage() {
           <div className="space-y-6">
             
             {/* Confidentiality Notice */}
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-between gap-3 text-amber-900">
-              <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-amber-50 border border-amber-200/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 text-amber-900">
+              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                 <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
                 <div className="text-xs sm:text-sm">
                   <strong className="font-black">კონფიდენციალური სამწვრთნელო სივრცე:</strong>{' '}
@@ -585,7 +689,7 @@ export default function AdminPage() {
               <button
                 type="button"
                 onClick={handleOpenAddPlayer}
-                className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shrink-0 flex items-center gap-1.5 shadow-sm transition-all"
+                className="px-3.5 py-2.5 sm:py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shrink-0 flex items-center justify-center gap-1.5 shadow-sm transition-all"
               >
                 <Plus className="w-4 h-4" />
                 <span>მოთამაშის დამატება</span>
@@ -713,8 +817,74 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* Players Table */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+            {/* Players as cards on phones (the 7-column table does not fit a narrow screen) */}
+            <div className="md:hidden space-y-3">
+              {filteredPlayers.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-400 font-bold">
+                  მოთამაშეები მითითებული ფილტრით ვერ მოიძებნა
+                </div>
+              ) : (
+                filteredPlayers.map((player) => (
+                  <div key={player.id} className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3 text-xs text-slate-800">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-9 h-9 rounded-lg bg-blue-700 text-white font-black text-xs flex items-center justify-center shrink-0">
+                        {player.jerseyNumber > 0 ? player.jerseyNumber : '—'}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-extrabold text-sm text-slate-900 break-words">
+                          {player.firstName} {player.lastName}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono">
+                          {player.birthYear} წწ ({player.age} წ.) · {player.position}
+                        </div>
+                      </div>
+                      <div className="shrink-0">{renderPaymentStatus(player.paymentStatus)}</div>
+                    </div>
+
+                    <div className="grid grid-cols-2 [&>*]:min-w-0 gap-x-3 gap-y-2 pt-3 border-t border-slate-100">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-black uppercase text-slate-400">ჯგუფი</div>
+                        <div className="font-bold text-slate-900 break-words">{player.groupName}</div>
+                        <div className="text-[11px] text-blue-700 font-semibold break-words">{player.coachName}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-black uppercase text-slate-400">განრიგი</div>
+                        <div className="font-medium text-slate-700">
+                          {groups.find(g => g.id === player.groupId)?.hours || '15:30 - 17:00'}
+                        </div>
+                        <div className="text-[11px] text-slate-400 break-words">{player.locationName}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-black uppercase text-slate-400">მშობელი</div>
+                        <div className="font-semibold text-slate-900 break-words">{player.parentName}</div>
+                        <a href={`tel:${player.parentPhone}`} className="text-[11px] text-slate-500 font-mono inline-flex items-center gap-1 hover:underline">
+                          <Phone className="w-3 h-3 text-emerald-600" />
+                          {player.parentPhone}
+                        </a>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-black uppercase text-slate-400">პროგრამა</div>
+                        {player.isIndividualTraining ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold border border-amber-200">
+                            <Zap className="w-2.5 h-2.5 fill-current" /> ინდივიდუალური
+                          </span>
+                        ) : (
+                          <div className="text-[11px] text-slate-500">სტანდარტული</div>
+                        )}
+                        <div className="font-mono font-black text-slate-700">₾{player.monthlyFee}/თვე</div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100">
+                      {renderPlayerActions(player)}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Players Table (tablet and desktop) */}
+            <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -804,61 +974,12 @@ export default function AdminPage() {
 
                           {/* Payment Status */}
                           <td className="py-3.5 px-4">
-                            {player.paymentStatus === 'paid' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                <CheckCircle className="w-3 h-3" /> გადახდილი
-                              </span>
-                            )}
-                            {player.paymentStatus === 'pending' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
-                                <Clock className="w-3 h-3" /> მოლოდინში
-                              </span>
-                            )}
-                            {player.paymentStatus === 'overdue' && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-red-50 text-red-700 border border-red-200">
-                                <AlertTriangle className="w-3 h-3" /> დავალიანება
-                              </span>
-                            )}
+                            {renderPaymentStatus(player.paymentStatus)}
                           </td>
 
                           {/* Actions */}
                           <td className="py-3.5 px-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {player.paymentStatus === 'overdue' && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const res = sendPaymentReminder(player.id);
-                                    showToast(res.message);
-                                  }}
-                                  className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition-colors"
-                                  title="შეხსენების გაგზავნა"
-                                >
-                                  <Send className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleEditPlayerClick(player)}
-                                className="p-1.5 rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors"
-                                title="რედაქტირება"
-                              >
-                                <Edit className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (confirm(`დარწმუნებული ხართ რომ გსურთ ${player.firstName} ${player.lastName}-ის წაშლა?`)) {
-                                    deletePlayer(player.id);
-                                    showToast(`მოთამაშე წაიშალა.`);
-                                  }
-                                }}
-                                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-red-600 transition-colors"
-                                title="წაშლა"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            {renderPlayerActions(player)}
                           </td>
 
                         </tr>
@@ -879,13 +1000,13 @@ export default function AdminPage() {
           <div className="space-y-6">
             
             {/* KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
                 <div className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1">
                   მიღებული შემოსავალი
                 </div>
-                <div className="text-2xl font-black text-slate-900 font-mono">
+                <div className="text-xl sm:text-2xl font-black text-slate-900 font-mono">
                   ₾{totalRevenueCollected.toLocaleString()}
                 </div>
                 <div className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center gap-1">
@@ -894,11 +1015,11 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="p-5 rounded-2xl bg-white border border-red-200 shadow-2xs bg-gradient-to-br from-white to-red-50/30">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-red-200 shadow-2xs bg-gradient-to-br from-white to-red-50/30">
                 <div className="text-[11px] font-black uppercase tracking-wider text-red-600 mb-1">
                   ჯამური დავალიანება
                 </div>
-                <div className="text-2xl font-black text-red-600 font-mono">
+                <div className="text-xl sm:text-2xl font-black text-red-600 font-mono">
                   ₾{totalOutstandingDebt.toLocaleString()}
                 </div>
                 <div className="text-[11px] text-red-500 font-bold mt-1">
@@ -906,11 +1027,11 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
                 <div className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1">
                   სტანდარტული ჯგუფები
                 </div>
-                <div className="text-2xl font-black text-blue-700 font-mono">
+                <div className="text-xl sm:text-2xl font-black text-blue-700 font-mono">
                   ₾{billingRecords
                     .filter(b => b.trainingType === 'standard' && b.status === 'paid')
                     .reduce((s, b) => s + b.amount, 0)
@@ -921,11 +1042,11 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
                 <div className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1">
                   ინდივიდუალური პროგრამები
                 </div>
-                <div className="text-2xl font-black text-amber-600 font-mono">
+                <div className="text-xl sm:text-2xl font-black text-amber-600 font-mono">
                   ₾{billingRecords
                     .filter(b => b.trainingType === 'individual' && b.status === 'paid')
                     .reduce((s, b) => s + b.amount, 0)
@@ -982,7 +1103,51 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* Bills as cards on phones (the 8-column table does not fit a narrow screen) */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {billingRecords.map((record) => (
+                  <div key={record.id} className="p-4 space-y-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-sm text-slate-900 break-words">{record.playerName}</div>
+                        <div className="text-[11px] text-slate-500 break-words">{record.groupName}</div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono font-black text-slate-900 text-sm">₾{record.amount}.00</div>
+                        <div className="mt-1">{renderBillStatus(record.status)}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                      <span className="font-mono font-bold text-slate-600">{record.receiptNumber || record.id}</span>
+                      {record.trainingType === 'individual' ? (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-bold border border-amber-200">
+                          ⚡ ინდივიდუალური
+                        </span>
+                      ) : (
+                        <span>სტანდარტული</span>
+                      )}
+                      {record.status === 'paid' ? (
+                        <span className="text-emerald-700 font-semibold">გადახდილია: {record.paidAt}</span>
+                      ) : (
+                        <span className={record.status === 'overdue' ? 'text-red-600 font-bold' : ''}>
+                          ვადა: {record.dueDate}
+                        </span>
+                      )}
+                      {record.paymentMethod && (
+                        <span className="inline-flex items-center gap-1 font-bold text-slate-700 uppercase font-mono">
+                          <CreditCard className="w-3.5 h-3.5 text-blue-600" />
+                          {record.paymentMethod.replace('_', ' ')}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex justify-end">{renderBillAction(record)}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-500">
@@ -1049,40 +1214,11 @@ export default function AdminPage() {
                         </td>
 
                         <td className="py-3 px-4">
-                          {record.status === 'paid' && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-emerald-100 text-emerald-800">
-                              გადახდილი
-                            </span>
-                          )}
-                          {record.status === 'pending' && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-blue-100 text-blue-800">
-                              მოლოდინში
-                            </span>
-                          )}
-                          {record.status === 'overdue' && (
-                            <span className="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-red-100 text-red-800">
-                              დავალიანება
-                            </span>
-                          )}
+                          {renderBillStatus(record.status)}
                         </td>
 
                         <td className="py-3 px-4 text-right">
-                          {record.status !== 'paid' ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                markRecordPaidManually(record.id);
-                                showToast(`✅ ინვოისი #${record.receiptNumber} მონიშნულია გადახდილად.`);
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition-colors"
-                            >
-                              გადახდილად მონიშვნა
-                            </button>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 font-mono">
-                              #{record.transactionId}
-                            </span>
-                          )}
+                          {renderBillAction(record)}
                         </td>
 
                       </tr>
@@ -1228,7 +1364,7 @@ export default function AdminPage() {
             ======================================================== */}
         {activeTab === 'cms' && (
           <div className="space-y-6">
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
+            <div className="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
                   <h3 className="font-black text-base text-slate-900">
@@ -1240,11 +1376,11 @@ export default function AdminPage() {
                 </div>
 
                 {/* CMS Sub-tabs */}
-                <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl self-start">
+                <div className="grid grid-cols-3 sm:flex sm:items-center gap-1 sm:gap-1.5 bg-slate-100 p-1 rounded-xl w-full sm:w-auto sm:self-start">
                   <button
                     type="button"
                     onClick={() => setCmsSubTab('news')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
+                    className={`px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight ${
                       cmsSubTab === 'news' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -1254,7 +1390,7 @@ export default function AdminPage() {
                   <button
                     type="button"
                     onClick={() => setCmsSubTab('coaches')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
+                    className={`px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight ${
                       cmsSubTab === 'coaches' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -1264,7 +1400,7 @@ export default function AdminPage() {
                   <button
                     type="button"
                     onClick={() => setCmsSubTab('locations')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
+                    className={`px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-black transition-all flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 text-center leading-tight ${
                       cmsSubTab === 'locations' ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -1295,7 +1431,7 @@ export default function AdminPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 [&>*]:min-w-0 gap-2.5">
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">კატეგორია</label>
                         <select
@@ -1366,14 +1502,14 @@ export default function AdminPage() {
                     <div className="text-xs font-black uppercase text-slate-500">გამოქვეყნებული სიახლეები ({news.length})</div>
                     {news.map((item) => (
                       <div key={item.id} className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 hover:border-blue-300 transition-all">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           {/* News photos can be any URL an admin pastes in, so they are not run through next/image. */}
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={item.image} alt={item.title} className="w-14 h-14 rounded-xl object-cover shrink-0 bg-slate-100" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">{item.category}</span>
-                              <span className="text-[10px] text-slate-400">{item.date}</span>
+                              <span className="text-[10px] text-slate-400 whitespace-nowrap">{item.date}</span>
                             </div>
                             <h4 className="font-bold text-xs sm:text-sm text-slate-900 truncate mt-0.5">{item.title}</h4>
                             <p className="text-[11px] text-slate-500 truncate">{item.excerpt}</p>
@@ -1419,7 +1555,7 @@ export default function AdminPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 [&>*]:min-w-0 gap-2.5">
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">პოზიცია / როლი</label>
                         <input
@@ -1440,7 +1576,7 @@ export default function AdminPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 [&>*]:min-w-0 gap-2.5">
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">გამოცდილება</label>
                         <input
@@ -1582,13 +1718,13 @@ export default function AdminPage() {
                     <div className="text-xs font-black uppercase text-slate-500">აქტიური საფეხბურთო ცენტრები ({locations.length})</div>
                     {locations.map((loc) => (
                       <div key={loc.id} className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 hover:border-blue-300 transition-all">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center shrink-0">
                             <MapPin className="w-5 h-5" />
                           </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <h4 className="font-bold text-xs sm:text-sm text-slate-900 truncate">{loc.name}</h4>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <h4 className="font-bold text-xs sm:text-sm text-slate-900 break-words">{loc.name}</h4>
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">{loc.pitches}</span>
                             </div>
                             <div className="text-[11px] text-slate-600 truncate">{loc.address}</div>
@@ -1656,7 +1792,7 @@ export default function AdminPage() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 [&>*]:min-w-0 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                     ტიპი
@@ -1700,7 +1836,7 @@ export default function AdminPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 [&>*]:min-w-0 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                     თარიღი
@@ -1800,7 +1936,7 @@ export default function AdminPage() {
             </div>
 
             <form onSubmit={handleCreatePlayer} className="p-6 space-y-4 overflow-y-auto flex-1">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 [&>*]:min-w-0 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                     სახელი
@@ -1884,7 +2020,7 @@ export default function AdminPage() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 [&>*]:min-w-0 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                     მშობლის სახელი, გვარი
@@ -1925,7 +2061,7 @@ export default function AdminPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3 items-center">
+              <div className="grid grid-cols-2 [&>*]:min-w-0 gap-3 items-center">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                     თვიური საფასური (₾)
