@@ -4,6 +4,7 @@ import React from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import Image from 'next/image';
 import Link from 'next/link';
+import { COMPANY, companyDisplayName } from '../lib/company';
 
 export default function Footer() {
   const { t } = useLanguage();
@@ -119,11 +120,25 @@ export default function Footer() {
         </div>
 
         {/* Footer Bottom Bar */}
-        <div className="pt-6 sm:pt-8 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-xs text-slate-500 text-center">
-          <p>{t.footer.rights}</p>
-          <Link href="/privacy" className="text-slate-400 hover:text-white underline-offset-2 hover:underline transition-colors">
-            კონფიდენციალურობის პოლიტიკა
-          </Link>
+        <div className="pt-6 sm:pt-8 space-y-2 text-xs text-slate-500 text-center">
+          <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2 sm:gap-4">
+            <p>{t.footer.rights}</p>
+            <Link href="/terms" className="text-slate-400 hover:text-white underline-offset-2 hover:underline transition-colors">
+              წესები და პირობები
+            </Link>
+            <Link href="/refund-policy" className="text-slate-400 hover:text-white underline-offset-2 hover:underline transition-colors">
+              გაუქმება და თანხის დაბრუნება
+            </Link>
+            <Link href="/privacy" className="text-slate-400 hover:text-white underline-offset-2 hover:underline transition-colors">
+              კონფიდენციალურობის პოლიტიკა
+            </Link>
+          </div>
+          {/* Merchant details (required for online card payments) */}
+          <p className="text-slate-500">
+            {companyDisplayName()} · {COMPANY.address} ·{' '}
+            <a href={COMPANY.phoneHref} className="text-slate-400 hover:text-white underline-offset-2 hover:underline transition-colors">{COMPANY.phone}</a> ·{' '}
+            <a href={`mailto:${COMPANY.email}`} className="text-slate-400 hover:text-white underline-offset-2 hover:underline transition-colors">{COMPANY.email}</a>
+          </p>
         </div>
       </div>
     </footer>

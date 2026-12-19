@@ -29,6 +29,16 @@ import AuthModal from '../../components/AuthModal';
 import Image from 'next/image';
 import { isFirebaseConfigured } from '../../lib/firebase/config';
 import { firebaseService } from '../../lib/firebase/service';
+import { isBankPaymentUrl, paymentErrorMessage, startOnlinePayment } from '../../lib/payments/client';
+import { paymentMethodLabel } from '../../lib/payments/labels';
+
+interface PayTarget {
+  billId?: string;
+  month: string;
+  year: number;
+  amount: number;
+  dueDate: string;
+}
 
 export default function UserPortalPage() {
   const { 
@@ -38,7 +48,7 @@ export default function UserPortalPage() {
     groups, 
     matchEvents, 
     billingRecords, 
-    payBillingRecord, 
+    refreshParentData,
     logout,
     loginAs,
     addPlayer,
@@ -204,30 +214,72 @@ export default function UserPortalPage() {
     });
   };
 
-  // Payment Modal State
-  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'apple_pay' | 'google_pay' | 'visa' | 'mastercard'>('apple_pay');
+  // Online payment (Bank of Georgia). payTarget is the bill being paid; without billId the server
+  // creates this month's bill. The amount is always decided by the server.
+  const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-  const [paymentDone, setPaymentDone] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   // Receipt Modal State
   const [selectedReceipt, setSelectedReceipt] = useState<BillingRecord | null>(null);
 
-  // Handle Pay Action
-  const handleExecutePayment = async () => {
-    if (!currentPendingBill) return;
+  // Fresh bills when the page opens (e.g. coming back from the bank's page).
+  useEffect(() => {
+    void refreshParentData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, currentUser?.emailVerified]);
 
-    setIsProcessingPayment(true);
-    const success = await payBillingRecord(currentPendingBill.id, selectedPaymentMethod);
-    setIsProcessingPayment(false);
+  // What the parent pays: the group's fee, unless the academy set this child's fee itself.
+  const expectedFee = useMemo(() => {
+    if (!activePlayer) return 0;
+    if (activePlayer.feeSetByStaff) return activePlayer.monthlyFee;
+    return groups.find(g => g.id === activePlayer.groupId)?.monthlyFee ?? activePlayer.monthlyFee;
+  }, [activePlayer, groups]);
 
-    if (success) {
-      setPaymentDone(true);
-      setTimeout(() => {
-        setPaymentDone(false);
-        setPaymentModalOpen(false);
-      }, 1500);
+  // The bill to pay now: an unpaid bill, or (online) this month's fee if it has no bill yet.
+  const dueBill = useMemo<PayTarget | null>(() => {
+    if (currentPendingBill) {
+      return {
+        billId: currentPendingBill.id,
+        month: currentPendingBill.month,
+        year: currentPendingBill.year,
+        amount: currentPendingBill.amount,
+        dueDate: currentPendingBill.dueDate,
+      };
     }
+    if (!activePlayer || !isFirebaseConfigured()) return null;
+    const hasThisMonth = playerBilling.some(b => b.month === billingPeriod.month && b.year === billingPeriod.year);
+    if (hasThisMonth) return null;
+    return { month: billingPeriod.month, year: billingPeriod.year, amount: expectedFee, dueDate: billingPeriod.dueDate };
+  }, [currentPendingBill, activePlayer, playerBilling, billingPeriod, expectedFee]);
+
+  const openPayment = (target: PayTarget | null) => {
+    if (!target) return;
+    setPaymentError(null);
+    setPayTarget(target);
+  };
+
+  const billToTarget = (bill: BillingRecord): PayTarget => ({
+    billId: bill.id,
+    month: bill.month,
+    year: bill.year,
+    amount: bill.amount,
+    dueDate: bill.dueDate,
+  });
+
+  // Sends the parent to the bank's payment page.
+  const handleExecutePayment = async () => {
+    if (!payTarget || !activePlayer) return;
+    setIsProcessingPayment(true);
+    setPaymentError(null);
+    const result = await startOnlinePayment(activePlayer.id, payTarget.billId);
+    if (result.ok && isBankPaymentUrl(result.redirectUrl)) {
+      window.location.assign(result.redirectUrl);
+      return; // stay busy while the bank's page opens
+    }
+    setIsProcessingPayment(false);
+    if (!result.ok && result.error === 'already_paid') void refreshParentData();
+    setPaymentError(paymentErrorMessage(result.ok ? 'bank_error' : result.error));
   };
 
   return (
@@ -584,14 +636,14 @@ export default function UserPortalPage() {
                 <span className="text-[11px] uppercase font-bold text-white/70">
                   მიმდინარე სტატუსი
                 </span>
-                {currentPendingBill ? (
+                {dueBill ? (
                   <button
                     type="button"
-                    onClick={() => setPaymentModalOpen(true)}
+                    onClick={() => openPayment(dueBill)}
                     className="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-md transition-all flex items-center gap-1.5 active:scale-95"
                   >
                     <CreditCard className="w-3.5 h-3.5" />
-                    <span>გადახდა (₾{currentPendingBill.amount})</span>
+                    <span>გადახდა (₾{dueBill.amount})</span>
                   </button>
                 ) : (
                   <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-black text-xs flex items-center gap-1.5">
@@ -623,10 +675,10 @@ export default function UserPortalPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setPaymentModalOpen(true)}
+                  onClick={() => openPayment(billToTarget(currentPendingBill))}
                   className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs shrink-0 transition-all shadow-xs"
                 >
-                  ონლაინ გადახდა (Visa / Apple Pay)
+                  ონლაინ გადახდა
                 </button>
               </div>
             )}
@@ -777,16 +829,16 @@ export default function UserPortalPage() {
                         მიმდინარე თვის საწევრო გადასახადი
                       </span>
                       <h3 className="text-lg font-black text-slate-900 mt-0.5">
-                        {currentPendingBill ? `${currentPendingBill.month} ${currentPendingBill.year}` : `${billingPeriod.month} ${billingPeriod.year}`} — საბავშვო აკადემია
+                        {dueBill ? `${dueBill.month} ${dueBill.year}` : `${billingPeriod.month} ${billingPeriod.year}`} — საბავშვო აკადემია
                       </h3>
                       <p className="text-xs text-slate-500">
-                        ვადა: {currentPendingBill?.dueDate || billingPeriod.dueDate} · მოიცავს ყოველკვირეულ ვარჯიშებს, სათამაშო ფორმას და ტურნირებს
+                        ვადა: {dueBill?.dueDate || billingPeriod.dueDate} · მოიცავს ყოველკვირეულ ვარჯიშებს, სათამაშო ფორმას და ტურნირებს
                       </p>
                     </div>
 
                     <div className="text-right">
                       <div className="text-2xl sm:text-3xl font-black text-slate-900 font-mono">
-                        ₾{activePlayer.monthlyFee}.00
+                        ₾{dueBill ? dueBill.amount : expectedFee}.00
                       </div>
                       <div className="text-xs font-bold text-slate-500">თვიური ფიქსირებული საფასური</div>
                     </div>
@@ -795,10 +847,10 @@ export default function UserPortalPage() {
                   {/* Status Indicator */}
                   <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
-                      {currentPendingBill ? (
+                      {dueBill ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200">
                           <AlertCircle className="w-4 h-4 text-amber-600" />
-                          <span>საფასური გადასახდელია (ვადა: {currentPendingBill.dueDate})</span>
+                          <span>საფასური გადასახდელია (ვადა: {dueBill.dueDate})</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
@@ -808,14 +860,14 @@ export default function UserPortalPage() {
                       )}
                     </div>
 
-                    {currentPendingBill && (
+                    {dueBill && (
                       <button
                         type="button"
-                        onClick={() => setPaymentModalOpen(true)}
+                        onClick={() => openPayment(dueBill)}
                         className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-black text-xs shadow-md transition-all flex items-center justify-center gap-2"
                       >
                         <CreditCard className="w-4 h-4" />
-                        <span>საფასურის ონლაინ გადახდა (₾{currentPendingBill.amount})</span>
+                        <span>საფასურის ონლაინ გადახდა (₾{dueBill.amount})</span>
                       </button>
                     )}
                   </div>
@@ -862,7 +914,7 @@ export default function UserPortalPage() {
                             {bill.paidAt || `ვადა: ${bill.dueDate}`}
                             {bill.paymentMethod && (
                               <span className="ml-1.5 font-mono font-bold uppercase text-slate-700">
-                                · {bill.paymentMethod.replace('_', ' ')}
+                                · {paymentMethodLabel(bill.paymentMethod)}
                               </span>
                             )}
                           </span>
@@ -878,7 +930,7 @@ export default function UserPortalPage() {
                           ) : (
                             <button
                               type="button"
-                              onClick={() => setPaymentModalOpen(true)}
+                              onClick={() => openPayment(billToTarget(bill))}
                               className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] transition-colors"
                             >
                               გადახდა
@@ -920,7 +972,7 @@ export default function UserPortalPage() {
                             <td className="py-3 px-4">
                               {bill.paymentMethod ? (
                                 <span className="font-bold text-slate-700 uppercase font-mono text-[11px]">
-                                  {bill.paymentMethod.replace('_', ' ')}
+                                  {paymentMethodLabel(bill.paymentMethod)}
                                 </span>
                               ) : (
                                 <span className="text-slate-400 font-mono">—</span>
@@ -950,7 +1002,7 @@ export default function UserPortalPage() {
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => setPaymentModalOpen(true)}
+                                  onClick={() => openPayment(billToTarget(bill))}
                                   className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] transition-colors"
                                 >
                                   გადახდა
@@ -1058,19 +1110,20 @@ export default function UserPortalPage() {
 
       </main>
 
-      {/* ONLINE PAYMENT CHECKOUT MODAL */}
-      {paymentModalOpen && currentPendingBill && (
+      {/* ONLINE PAYMENT (Bank of Georgia) */}
+      {payTarget && activePlayer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md modal-backdrop-in">
-          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden modal-box-in">
+          <div role="dialog" aria-modal="true" aria-labelledby="pay-title" className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden modal-box-in">
             
             <div className="bg-[#061325] px-6 py-4 text-white flex items-center justify-between border-b border-slate-800">
               <div className="flex items-center gap-2.5">
                 <CreditCard className="w-5 h-5 text-sky-400" />
-                <h3 className="font-black text-base">საფასურის ონლაინ გადახდა</h3>
+                <h3 id="pay-title" className="font-black text-base">საფასურის ონლაინ გადახდა</h3>
               </div>
               <button aria-label="დახურვა"
                 type="button"
-                onClick={() => setPaymentModalOpen(false)}
+                onClick={() => setPayTarget(null)}
+                disabled={isProcessingPayment}
                 className="text-slate-400 hover:text-white transition-colors"
               >
                 ✕
@@ -1080,105 +1133,58 @@ export default function UserPortalPage() {
             <div className="p-6 space-y-4">
               
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-3">
                   <span className="text-slate-500">დანიშნულება:</span>
-                  <span className="font-bold text-slate-900">საბავშვო აკადემია ({currentPendingBill.month} {currentPendingBill.year})</span>
+                  <span className="font-bold text-slate-900 text-right">საწევრო, {payTarget.month} {payTarget.year}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-3">
                   <span className="text-slate-500">მოთამაშე:</span>
-                  <span className="font-bold text-slate-900">{activePlayer?.firstName} {activePlayer?.lastName}</span>
+                  <span className="font-bold text-slate-900 text-right">{activePlayer.firstName} {activePlayer.lastName}</span>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500">ჯგუფი:</span>
+                  <span className="font-bold text-slate-900 text-right">{activePlayer.groupName}</span>
                 </div>
                 <div className="flex justify-between text-sm font-black pt-2 border-t border-slate-200">
                   <span className="text-slate-900">გადასახდელი თანხა:</span>
-                  <span className="text-blue-700 font-mono">₾{currentPendingBill.amount}.00</span>
+                  <span className="text-blue-700 font-mono">₾{payTarget.amount}.00</span>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-2">
-                  გადახდის მეთოდი:
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPaymentMethod('apple_pay')}
-                    className={`p-3 rounded-xl border text-center transition-all ${
-                      selectedPaymentMethod === 'apple_pay'
-                        ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600 font-black text-slate-900'
-                        : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    <div className="text-xs font-bold"> Apple Pay</div>
-                    <div className="text-[10px] text-slate-500">მომენტალური</div>
-                  </button>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                გადახდა ხორციელდება საქართველოს ბანკის დაცულ გვერდზე: ბარათით (Visa, Mastercard),
+                Apple Pay-ით, Google Pay-ით ან ბანკის ინტერნეტ ბანკით. ბარათის მონაცემებს ჩვენი საიტი არ ხედავს.
+              </p>
 
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPaymentMethod('google_pay')}
-                    className={`p-3 rounded-xl border text-center transition-all ${
-                      selectedPaymentMethod === 'google_pay'
-                        ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600 font-black text-slate-900'
-                        : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">G Pay (Google)</div>
-                    <div className="text-[10px] text-slate-500">მომენტალური</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPaymentMethod('visa')}
-                    className={`p-3 rounded-xl border text-center transition-all ${
-                      selectedPaymentMethod === 'visa'
-                        ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600 font-black text-slate-900'
-                        : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    <div className="text-xs font-bold text-blue-700">VISA</div>
-                    <div className="text-[10px] text-slate-500">საბანკო ბარათი</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPaymentMethod('mastercard')}
-                    className={`p-3 rounded-xl border text-center transition-all ${
-                      selectedPaymentMethod === 'mastercard'
-                        ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600 font-black text-slate-900'
-                        : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    <div className="text-xs font-bold text-red-600">Mastercard</div>
-                    <div className="text-[10px] text-slate-500">საბანკო ბარათი</div>
-                  </button>
+              {paymentError && (
+                <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-bold text-red-800">
+                  {paymentError}
                 </div>
-              </div>
+              )}
 
               <button
                 type="button"
                 onClick={handleExecutePayment}
-                disabled={isProcessingPayment || paymentDone}
-                className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-black text-sm shadow-md transition-all flex items-center justify-center gap-2 mt-4"
+                disabled={isProcessingPayment}
+                className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-98 disabled:opacity-80 text-white font-black text-sm shadow-md transition-all flex items-center justify-center gap-2"
               >
                 {isProcessingPayment ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>ტრანზაქცია მუშავდება...</span>
-                  </>
-                ) : paymentDone ? (
-                  <>
-                    <CheckCircle2 className="w-5 h-5 text-emerald-300" />
-                    <span>გადახდა წარმატებულია!</span>
+                    <span>ბანკის გვერდზე გადასვლა...</span>
                   </>
                 ) : (
                   <>
-                    <span>გადახდა ₾{currentPendingBill.amount}.00</span>
+                    <span>გადახდა ₾{payTarget.amount}.00</span>
                     <ChevronRight className="w-4 h-4" />
                   </>
                 )}
               </button>
 
-              <div className="text-center text-[10px] text-slate-400">
-                🔒 დაცული ტრანზაქცია · 256-bit SSL დაშიფვრა · BOG/TBC Gateway
+              <div className="text-center text-[10px] text-slate-500 leading-relaxed">
+                გადახდით ეთანხმებით{' '}
+                <Link href="/terms" className="underline font-bold">წესებსა და პირობებს</Link> და{' '}
+                <Link href="/refund-policy" className="underline font-bold">თანხის დაბრუნების პოლიტიკას</Link>
               </div>
 
             </div>
@@ -1234,7 +1240,7 @@ export default function UserPortalPage() {
               <div className="flex justify-between py-1 border-b border-slate-100">
                 <span className="text-slate-500">გადახდის მეთოდი:</span>
                 <span className="font-bold uppercase text-slate-900 font-mono">
-                  {selectedReceipt.paymentMethod?.replace('_', ' ') || 'ონლაინ'}
+                  {selectedReceipt.paymentMethod ? paymentMethodLabel(selectedReceipt.paymentMethod) : 'ონლაინ'}
                 </span>
               </div>
               <div className="flex justify-between py-2 text-sm font-black pt-3">

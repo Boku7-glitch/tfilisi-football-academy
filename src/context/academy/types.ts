@@ -38,6 +38,11 @@ export interface Player {
   parentEmail: string;
   isIndividualTraining: boolean;
   monthlyFee: number;
+  /**
+   * True when a coach/admin set this child's fee themselves (e.g. a discount). Online payments then
+   * charge `monthlyFee`; otherwise the server charges the group's fee. Parents cannot set this.
+   */
+  feeSetByStaff?: boolean;
   paymentStatus: 'paid' | 'overdue' | 'pending';
   lastPaymentDate?: string;
   attendanceRate: number;
@@ -84,6 +89,21 @@ export interface MatchEvent {
   createdAt?: number;
 }
 
+/** How a bill was paid. Card brands come from Bank of Georgia's payment details. */
+export type PaymentMethod =
+  | 'visa'
+  | 'mastercard'
+  | 'amex'
+  | 'card'
+  | 'apple_pay'
+  | 'google_pay'
+  | 'bog_p2p'
+  | 'bog_loyalty'
+  | 'bnpl'
+  | 'bog_loan'
+  | 'gift_card'
+  | 'cash';
+
 export interface BillingRecord {
   id: string;
   playerId: string;
@@ -97,7 +117,11 @@ export interface BillingRecord {
   status: 'paid' | 'overdue' | 'pending';
   dueDate: string;
   paidAt?: string;
-  paymentMethod?: 'visa' | 'mastercard' | 'apple_pay' | 'google_pay';
+  paymentMethod?: PaymentMethod;
+  /** Bank of Georgia order this bill was paid with (set by the server). */
+  bogOrderId?: string;
+  /** Amount the bank returned to the payer, if any (set by the server). */
+  refundedAmount?: number;
   transactionId?: string;
   trainingType: 'standard' | 'individual';
   receiptNumber?: string;
@@ -126,10 +150,13 @@ export interface AcademyContextType {
   deleteMatchEvent: (id: string) => void;
   // Player actions (Admin & Registration)
   addPlayer: (player: Omit<Player, 'id'> & { id?: string }) => Player;
+  /** Resolves once the child is stored; saved is false if Firestore refused it. */
+  addPlayerAsync: (player: Omit<Player, 'id'> & { id?: string }) => Promise<{ player: Player; saved: boolean }>;
   updatePlayer: (id: string, updates: Partial<Player>) => void;
   deletePlayer: (id: string) => void;
   // Billing actions (Parent & Admin)
-  payBillingRecord: (recordId: string, method: 'visa' | 'mastercard' | 'apple_pay' | 'google_pay') => Promise<boolean>;
+  /** Reloads the signed-in parent's children and bills (after an online payment). */
+  refreshParentData: () => Promise<void>;
   sendPaymentReminder: (playerId: string) => { success: boolean; message: string };
   markRecordPaidManually: (recordId: string) => void;
   // CMS actions (News, Coaches, Locations, Groups)

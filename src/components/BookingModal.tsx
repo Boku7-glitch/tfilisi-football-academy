@@ -1,14 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { X, CreditCard, CheckCircle2, Shield, Calendar, MapPin, ChevronRight } from 'lucide-react';
+import { X, CreditCard, CheckCircle2, Shield, Calendar, MapPin, ChevronRight, AlertTriangle, Lock } from 'lucide-react';
 import { Coach } from '../data/mockData';
 import { useLanguage } from '../context/LanguageContext';
 import { useAcademy, AcademyGroup } from '../context/AcademyContext';
 import { useToast } from '../context/ToastContext';
 import { isFirebaseConfigured } from '../lib/firebase/config';
 import AuthModal from './AuthModal';
+import { isBankPaymentUrl, paymentErrorMessage, startOnlinePayment } from '../lib/payments/client';
 
 // With Firebase, a child can only be saved by a signed-in parent (see firestore.rules),
 // so visitors without an account sign up / sign in first and then continue here.
@@ -36,7 +38,7 @@ export default function BookingModal({
   locationName,
 }: BookingModalProps) {
   const { language, t } = useLanguage();
-  const { currentUser, groups, addPlayer, loginAs } = useAcademy();
+  const { currentUser, groups, addPlayer, addPlayerAsync, loginAs } = useAcademy();
   const { showToast } = useToast();
   const router = useRouter();
 
@@ -53,11 +55,10 @@ export default function BookingModal({
   const [parentPhone, setParentPhone] = useState(currentUser?.phone || '+995 5');
   const [parentEmail, setParentEmail] = useState(currentUser?.email || '');
 
-  // Card inputs
-  const [cardName, setCardName] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExp, setCardExp] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
+  // Agreement to the terms and the refund policy (the bank requires these to be shown before paying)
+  const [agreed, setAgreed] = useState(false);
+  // Set when the child was saved but the bank's payment page could not be opened
+  const [paymentProblem, setPaymentProblem] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -71,7 +72,7 @@ export default function BookingModal({
     : `${language === 'ka' ? 'ინდივიდუალური მომზადება' : '1-on-1 Session'} (${coach?.name})`;
   const fee = group ? group.monthlyFee : customFee || 240;
 
-  const handlePay = (e: React.FormEvent) => {
+  const handlePay = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!childFullName.trim() || childFullName.trim().length < 3) {
       showToast('გთხოვთ შეიყვანოთ მოთამაშის სახელი და გვარი', 'error');
@@ -90,65 +91,85 @@ export default function BookingModal({
       showToast('გთხოვთ შეიყვანოთ სწორი ელ-ფოსტა', 'error');
       return;
     }
+    if (FIREBASE_MODE && !agreed) {
+      showToast('გთხოვთ დაეთანხმოთ წესებსა და პირობებს', 'error');
+      return;
+    }
     setLoading(true);
 
-    setTimeout(() => {
-      const nameParts = (childFullName || parentName || 'ახალი წევრი').trim().split(' ');
-      const firstName = nameParts[0] || 'მოთამაშე';
-      const lastName = nameParts.slice(1).join(' ') || 'წევრი';
-      const targetGroup = group || groups[0];
+    const nameParts = (childFullName || parentName || 'ახალი წევრი').trim().split(' ');
+    const firstName = nameParts[0] || 'მოთამაშე';
+    const lastName = nameParts.slice(1).join(' ') || 'წევრი';
+    const targetGroup = group || groups[0];
 
-      const createdPlayer = addPlayer({
-        firstName,
-        lastName,
-        birthYear: Number(birthYear),
-        age: new Date().getFullYear() - Number(birthYear),
-        position: 'ნახევარმცველი',
-        jerseyNumber: Math.floor(7 + Math.random() * 15),
-        groupId: targetGroup.id,
-        groupName: group ? group.name : `ინდივიდუალური (${coach?.name || targetGroup.coachName})`,
-        coachId: coach?.id || targetGroup.coachId,
-        coachName: coach?.name || targetGroup.coachName,
-        locationId: targetGroup.locationId,
-        locationName: locationName || targetGroup.locationName,
-        parentName: parentName || currentUser?.name || `${firstName} ${lastName}`,
-        parentPhone: parentPhone || '+995 599 00 00 00',
-        parentEmail: effectiveEmail || 'member@tfilisifa.ge',
-        isIndividualTraining: Boolean(coach),
-        monthlyFee: fee,
-        paymentStatus: 'paid',
-        attendanceRate: 100,
-        medicalClearance: true,
-        notes: coach
-          ? `ინდივიდუალური პროგრამა: ${date} (${timeSlot})`
-          : `ონლაინ ჩარიცხვა ჯგუფში: ${group?.name}`,
-      });
+    const playerData = {
+      firstName,
+      lastName,
+      birthYear: Number(birthYear),
+      age: new Date().getFullYear() - Number(birthYear),
+      position: 'ნახევარმცველი',
+      jerseyNumber: Math.floor(7 + Math.random() * 15),
+      groupId: targetGroup.id,
+      groupName: group ? group.name : `ინდივიდუალური (${coach?.name || targetGroup.coachName})`,
+      coachId: coach?.id || targetGroup.coachId,
+      coachName: coach?.name || targetGroup.coachName,
+      locationId: targetGroup.locationId,
+      locationName: locationName || targetGroup.locationName,
+      parentName: parentName || currentUser?.name || `${firstName} ${lastName}`,
+      parentPhone: parentPhone || '+995 599 00 00 00',
+      parentEmail: effectiveEmail || 'member@tfilisifa.ge',
+      isIndividualTraining: Boolean(coach),
+      monthlyFee: fee,
+      paymentStatus: 'pending' as const,
+      attendanceRate: 100,
+      medicalClearance: true,
+      notes: coach
+        ? `ინდივიდუალური პროგრამა: ${date} (${timeSlot})`
+        : `ონლაინ ჩარიცხვა ჯგუფში: ${group?.name}`,
+    };
 
-      if (FIREBASE_MODE && currentUser) {
-        // Keep the real signed-in account (and its role); just point the portal at the new child.
-        loginAs(currentUser.role, { ...currentUser, assignedPlayerId: createdPlayer.id });
-      } else {
-        // Local demo mode: activate a demo parent session.
-        loginAs('parent', {
-          name: parentName || `${firstName} ${lastName}`,
-          email: parentEmail || 'member@tfilisifa.ge',
-          phone: parentPhone,
-          assignedPlayerId: createdPlayer.id,
-        });
+    if (FIREBASE_MODE && currentUser) {
+      const { player: createdPlayer, saved } = await addPlayerAsync(playerData);
+      if (!saved) {
+        setLoading(false);
+        showToast('მოთამაშის შენახვა ვერ მოხერხდა. სცადეთ თავიდან.', 'error');
+        return;
       }
+      // Keep the real signed-in account (and its role); just point the portal at the new child.
+      loginAs(currentUser.role, { ...currentUser, assignedPlayerId: createdPlayer.id });
 
-      setLoading(false);
-      setIsSuccess(true);
-    }, 900);
+      // Pay the first month right away on Bank of Georgia's page. If that cannot start, the child
+      // stays registered and the parent can pay from the portal.
+      const payment = await startOnlinePayment(createdPlayer.id);
+      if (payment.ok && isBankPaymentUrl(payment.redirectUrl)) {
+        window.location.assign(payment.redirectUrl);
+        return; // keep the button busy while the bank's page opens
+      }
+      setPaymentProblem(paymentErrorMessage(payment.ok ? 'bank_error' : payment.error));
+    } else {
+      const createdPlayer = addPlayer(playerData);
+      // Local demo mode: activate a demo parent session.
+      loginAs('parent', {
+        name: parentName || `${firstName} ${lastName}`,
+        email: parentEmail || 'member@tfilisifa.ge',
+        phone: parentPhone,
+        assignedPlayerId: createdPlayer.id,
+      });
+    }
+
+    setLoading(false);
+    setIsSuccess(true);
   };
 
   const handleClose = () => {
     setIsSuccess(false);
+    setPaymentProblem(null);
     onClose();
   };
 
   const handleGoToPortal = () => {
     setIsSuccess(false);
+    setPaymentProblem(null);
     onClose();
     router.push('/portal');
   };
@@ -186,11 +207,20 @@ export default function BookingModal({
                 <CheckCircle2 className="w-7 h-7 sm:w-8 sm:h-8" />
               </div>
               <h4 className="text-base sm:text-lg font-black text-slate-900">
-                {t.bookingModal.successTitle}
+                მოთამაშე დარეგისტრირდა
               </h4>
-              <p className="text-xs text-slate-600 max-w-sm mx-auto leading-relaxed">
-                თქვენ გახდით აკადემიის აქტიური წევრი! პირადი კაბინეტი, სავარჯიშო განრიგი და გადახდის ელექტრონული ქვითარი უკვე გააქტიურებულია.
-              </p>
+              {paymentProblem ? (
+                <div className="max-w-sm mx-auto p-3 rounded-xl bg-amber-50 border border-amber-200 text-left flex gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p className="text-xs text-amber-900 leading-relaxed">
+                    გადახდა ვერ დაიწყო: {paymentProblem} საფასურის გადახდა შეგიძლიათ პირადი კაბინეტიდან.
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-600 max-w-sm mx-auto leading-relaxed">
+                  მოთამაშის მონაცემები და სავარჯიშო განრიგი უკვე ხელმისაწვდომია თქვენს პირად კაბინეტში.
+                </p>
+              )}
               <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
                 <button
                   type="button"
@@ -351,91 +381,38 @@ export default function BookingModal({
                 <span className="text-lg sm:text-xl font-black text-blue-700">₾{fee}.00</span>
               </div>
 
-              {/* Payment Info Form */}
-              <div className="space-y-2.5">
-                <div>
-                  <label htmlFor="cc-name" className="block text-[11px] font-bold text-slate-700 mb-1">
-                    {t.bookingModal.cardholder}
-                  </label>
-                  <input
-                    id="cc-name"
-                    name="cc-name"
-                    type="text"
-                    autoComplete="cc-name"
-                    required
-                    value={cardName}
-                    onChange={(e) => setCardName(e.target.value)}
-                    placeholder="DAVIT BERIDZE"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-hidden focus:border-blue-600 text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="cc-number" className="block text-[11px] font-bold text-slate-700 mb-1">
-                    {t.bookingModal.cardNumber}
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="cc-number"
-                      name="cc-number"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="cc-number"
-                      maxLength={19}
-                      required
-                      value={cardNumber}
-                      onChange={(e) => setCardNumber(e.target.value)}
-                      placeholder="4242 •••• •••• 4242"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-hidden focus:border-blue-600 text-slate-900"
-                    />
-                    <CreditCard className="w-4 h-4 text-slate-400 absolute right-3 top-2.5" />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label htmlFor="cc-exp" className="block text-[11px] font-bold text-slate-700">
-                        {t.bookingModal.expiry}
-                      </label>
-                      <span id="exp-hint" className="text-[10px] font-mono text-slate-400">
-                        MM/YY
-                      </span>
-                    </div>
-                    <input
-                      id="cc-exp"
-                      name="cc-exp"
-                      type="text"
-                      autoComplete="cc-exp"
-                      aria-describedby="exp-hint"
-                      maxLength={5}
-                      required
-                      value={cardExp}
-                      onChange={(e) => setCardExp(e.target.value)}
-                      placeholder="12/28"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-hidden focus:border-blue-600 text-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="cc-csc" className="block text-[11px] font-bold text-slate-700 mb-1">
-                      {t.bookingModal.cvc}
-                    </label>
-                    <input
-                      id="cc-csc"
-                      name="cc-csc"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="cc-csc"
-                      maxLength={4}
-                      required
-                      value={cardCvc}
-                      onChange={(e) => setCardCvc(e.target.value)}
-                      placeholder="123"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium focus:outline-hidden focus:border-blue-600 text-slate-900"
-                    />
-                  </div>
-                </div>
+              {/* Payment happens on the bank's page */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex gap-2.5">
+                <Lock className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
+                  {FIREBASE_MODE
+                    ? 'ღილაკზე დაჭერის შემდეგ გადახვალთ საქართველოს ბანკის დაცულ გადახდის გვერდზე (ბარათი, Apple Pay, Google Pay, ინტერნეტ ბანკი). ბარათის მონაცემებს ჩვენი საიტი არ ხედავს და არ ინახავს.'
+                    : 'სატესტო რეჟიმი: ონლაინ გადახდა გამორთულია, მოთამაშე დარეგისტრირდება გადაუხდელი სტატუსით.'}
+                </p>
               </div>
+
+              {FIREBASE_MODE && (
+                <label htmlFor="booking-agree" className="flex items-start gap-2 text-[11px] sm:text-xs text-slate-600 leading-relaxed cursor-pointer">
+                  <input
+                    id="booking-agree"
+                    type="checkbox"
+                    required
+                    checked={agreed}
+                    onChange={(e) => setAgreed(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-blue-600 shrink-0"
+                  />
+                  <span>
+                    ვეთანხმები{' '}
+                    <Link href="/terms" target="_blank" className="font-bold text-blue-700 underline">
+                      წესებსა და პირობებს
+                    </Link>{' '}
+                    და{' '}
+                    <Link href="/refund-policy" target="_blank" className="font-bold text-blue-700 underline">
+                      გაუქმებისა და თანხის დაბრუნების პოლიტიკას
+                    </Link>
+                  </span>
+                </label>
+              )}
 
               {/* Action */}
               <button
@@ -448,7 +425,7 @@ export default function BookingModal({
                 ) : (
                   <>
                     <CreditCard className="w-4 h-4" />
-                    <span>{t.bookingModal.payBtn} & გაწევრიანება (₾{fee}.00)</span>
+                    <span>{FIREBASE_MODE ? `${t.bookingModal.payBtn} & გაწევრიანება (₾${fee}.00)` : 'რეგისტრაცია'}</span>
                   </>
                 )}
               </button>

@@ -405,7 +405,14 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Player actions
-  const addPlayer = (playerData: Omit<Player, 'id'> & { id?: string }): Player => {
+  const addPlayerInternal = (rawData: Omit<Player, 'id'> & { id?: string }) => {
+    const isStaffUser = currentUser?.role === 'admin' || currentUser?.role === 'coach';
+    // A parent's own registration is always unpaid and priced by the group; only staff may mark a
+    // child as paid or set a custom fee (firestore.rules enforces the same).
+    const playerData: Omit<Player, 'id'> & { id?: string } =
+      FIREBASE_MODE && !isStaffUser
+        ? { ...rawData, paymentStatus: 'pending', lastPaymentDate: undefined, feeSetByStaff: undefined }
+        : rawData;
     const playerId = playerData.id || `pl-${Date.now()}`;
     const todayStr = new Date().toISOString().split('T')[0];
     const isPaid = playerData.paymentStatus === 'paid';
@@ -420,7 +427,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       lastPaymentDate: isPaid ? todayStr : playerData.lastPaymentDate,
     };
     setPlayers(prev => [newPlayer, ...prev]);
-    firebaseService.saveDocument('players', newPlayer.id, newPlayer);
+    const saved = firebaseService.saveDocument('players', newPlayer.id, newPlayer);
+
+    // With Firebase, a parent's bills are created by the server when they pay (it decides the amount).
+    if (FIREBASE_MODE && !isStaffUser) return { player: newPlayer, saved };
 
     // Also create initial billing record for current billing period
     const paddedMonth = period.dueDate.slice(5, 7);
@@ -444,7 +454,15 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     setBillingRecords(prev => [newBill, ...prev]);
     firebaseService.saveDocument('billingRecords', newBill.id, newBill);
 
-    return newPlayer;
+    return { player: newPlayer, saved };
+  };
+
+  const addPlayer = (playerData: Omit<Player, 'id'> & { id?: string }): Player => addPlayerInternal(playerData).player;
+
+  /** Like addPlayer, but resolves once the child is stored (needed before starting a payment). */
+  const addPlayerAsync = async (playerData: Omit<Player, 'id'> & { id?: string }) => {
+    const { player, saved } = addPlayerInternal(playerData);
+    return { player, saved: FIREBASE_MODE ? await saved : true };
   };
 
   const updatePlayer = (id: string, rawUpdates: Partial<Player>) => {
@@ -497,58 +515,12 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Billing actions
-  const payBillingRecord = async (
-    recordId: string,
-    method: 'visa' | 'mastercard' | 'apple_pay' | 'google_pay'
-  ): Promise<boolean> => {
-    await new Promise(resolve => setTimeout(resolve, 800));
-
-    const todayStr = new Date().toISOString().split('T')[0];
-    const txId = `TX-${Math.floor(10000 + Math.random() * 90000)}`;
-
-    const targetBill = billingRecords.find(b => b.id === recordId);
-
-    setBillingRecords(prev =>
-      prev.map(rec => {
-        if (rec.id === recordId) {
-          return {
-            ...rec,
-            status: 'paid',
-            paidAt: todayStr,
-            paymentMethod: method,
-            transactionId: txId,
-          };
-        }
-        return rec;
-      })
-    );
-    firebaseService.saveDocument('billingRecords', recordId, {
-      status: 'paid',
-      paidAt: todayStr,
-      paymentMethod: method,
-      transactionId: txId,
-    });
-
-    if (targetBill) {
-      setPlayers(prev =>
-        prev.map(pl => {
-          if (targetBill.playerId === pl.id) {
-            return {
-              ...pl,
-              paymentStatus: 'paid',
-              lastPaymentDate: todayStr,
-            };
-          }
-          return pl;
-        })
-      );
-      firebaseService.saveDocument('players', targetBill.playerId, {
-        paymentStatus: 'paid',
-        lastPaymentDate: todayStr,
-      });
-    }
-
-    return true;
+  // Reloads the signed-in parent's children and bills, e.g. after coming back from the bank's page.
+  // (Payments are confirmed on the server: see lib/server/payments.ts.)
+  const refreshParentData = async () => {
+    if (!FIREBASE_MODE || !currentUser || currentUser.role !== 'parent') return;
+    if (!currentUser.email || !currentUser.emailVerified) return;
+    await loadParentDataRef.current?.(currentUser.id, currentUser.email);
   };
 
   const sendPaymentReminder = (playerId: string) => {
@@ -585,6 +557,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
             ...rec,
             status: 'paid',
             paidAt: todayStr,
+            paymentMethod: 'cash',
             transactionId: txId,
           };
         }
@@ -594,6 +567,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     firebaseService.saveDocument('billingRecords', recordId, {
       status: 'paid',
       paidAt: todayStr,
+      paymentMethod: 'cash',
       transactionId: txId,
     });
 
@@ -714,9 +688,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         updateMatchEvent,
         deleteMatchEvent,
         addPlayer,
+        addPlayerAsync,
         updatePlayer,
         deletePlayer,
-        payBillingRecord,
+        refreshParentData,
         sendPaymentReminder,
         markRecordPaidManually,
         addNewsItem,

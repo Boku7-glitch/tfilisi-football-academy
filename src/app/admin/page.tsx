@@ -29,6 +29,7 @@ import AuthModal from '../../components/AuthModal';
 import Image from 'next/image';
 import MatchesTab from './_components/MatchesTab';
 import CmsTab, { type CmsSubTab } from './_components/CmsTab';
+import { paymentMethodLabel } from '../../lib/payments/labels';
 
 export default function AdminPage() {
   const router = useRouter();
@@ -192,7 +193,9 @@ export default function AdminPage() {
         parentPhone: newParentPhone,
         parentEmail: newParentEmail,
         isIndividualTraining: newIsIndividual,
-        monthlyFee: Number(newFee)
+        monthlyFee: Number(newFee),
+        // A fee typed in here is what online payments charge for this child.
+        feeSetByStaff: true
       });
       setPlayerModalOpen(false);
       setEditingPlayerId(null);
@@ -218,6 +221,7 @@ export default function AdminPage() {
       parentEmail: newParentEmail,
       isIndividualTraining: newIsIndividual,
       monthlyFee: Number(newFee),
+      feeSetByStaff: true,
       paymentStatus: 'pending',
       attendanceRate: 100,
       medicalClearance: true
@@ -1013,9 +1017,9 @@ export default function AdminPage() {
                         </span>
                       )}
                       {record.paymentMethod && (
-                        <span className="inline-flex items-center gap-1 font-bold text-slate-700 uppercase font-mono">
+                        <span className="inline-flex items-center gap-1 font-bold text-slate-700 font-mono">
                           <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-                          {record.paymentMethod.replace('_', ' ')}
+                          {paymentMethodLabel(record.paymentMethod)}
                         </span>
                       )}
                     </div>
@@ -1082,9 +1086,9 @@ export default function AdminPage() {
 
                         <td className="py-3 px-4 text-[11px]">
                           {record.paymentMethod ? (
-                            <div className="flex items-center gap-1 font-bold text-slate-700 uppercase font-mono">
+                            <div className="flex items-center gap-1 font-bold text-slate-700 font-mono">
                               <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-                              <span>{record.paymentMethod.replace('_', ' ')}</span>
+                              <span>{paymentMethodLabel(record.paymentMethod)}</span>
                             </div>
                           ) : (
                             <span className="text-slate-400 font-mono">—</span>

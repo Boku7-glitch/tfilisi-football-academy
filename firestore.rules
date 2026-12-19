@@ -9,6 +9,10 @@ rules_version = '2';
 //
 // Parents must confirm their email (the link Firebase sends at sign-up) before they can see
 // children and bills registered with that email.
+//
+// Payments: bills and "paid" statuses are written only by the website's server after Bank of Georgia
+// confirms a payment (it uses a service account, which these rules do not restrict). Parents cannot
+// create bills or mark anything as paid.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -45,11 +49,6 @@ service cloud.firestore {
 
     function isAdmin() {
       return signedIn() && hasProfile() && myProfile().role == 'admin';
-    }
-
-    // Only these fields may change (used for the parent-side payment update).
-    function onlyChanges(fields) {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
     }
 
     // ── Public website content: anyone can read, only coaches/admins can edit ──
@@ -100,14 +99,15 @@ service cloud.firestore {
 
       // A signed-in parent can register a child under their own email. Visitors without an account cannot.
       // (Allowed before the email is confirmed, so sign-up + registration works in one go; the parent
-      // only sees the child after confirming.)
+      // only sees the child after confirming.) A parent's child always starts unpaid, and only staff
+      // can set a custom fee (feeSetByStaff).
       allow create: if isStaff()
-        || (signedIn() && request.resource.data.parentEmail == myEmail());
+        || (signedIn()
+          && request.resource.data.parentEmail == myEmail()
+          && request.resource.data.paymentStatus == 'pending'
+          && !request.resource.data.keys().hasAny(['feeSetByStaff', 'lastPaymentDate']));
 
-      // TEMPORARY (until real online payments): the portal's "pay" button lets a parent mark their own
-      // child as paid. Replace this with a server-side payment confirmation when payments are reworked.
-      allow update: if isStaff()
-        || (ownsRecord() && onlyChanges(['paymentStatus', 'lastPaymentDate']));
+      allow update: if isStaff();
 
       allow delete: if isStaff();
     }
@@ -116,14 +116,14 @@ service cloud.firestore {
     match /billingRecords/{id} {
       allow read: if isStaff() || ownsRecord();
 
-      allow create: if isStaff()
-        || (signedIn() && request.resource.data.parentEmail == myEmail());
+      // Bills are created by coaches/admins, or by the server when a parent pays online.
+      allow create, update, delete: if isStaff();
+    }
 
-      // TEMPORARY (see players above): a parent can mark their own bill as paid.
-      allow update: if isStaff()
-        || (ownsRecord() && onlyChanges(['status', 'paidAt', 'paymentMethod', 'transactionId']));
-
-      allow delete: if isStaff();
+    // ── Online payment attempts (Bank of Georgia): written only by the server, readable by staff ──
+    match /payments/{id} {
+      allow read: if isStaff();
+      allow write: if false;
     }
 
     // ── Match / tournament schedule: signed-in members can read, coaches/admins edit ──
