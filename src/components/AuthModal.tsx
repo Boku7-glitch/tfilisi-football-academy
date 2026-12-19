@@ -28,9 +28,28 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultRole?: 'parent' | 'coach';
+  /** Which form to show when the window opens. */
+  initialMode?: 'signin' | 'signup';
+  /**
+   * Called after a successful sign-in / sign-up instead of going to /portal or /admin.
+   * Used by the booking form, which continues by itself afterwards.
+   */
+  onAuthenticated?: () => void;
+  /**
+   * Sign-up normally also registers the new member in the chosen group. The booking form
+   * registers the child itself, so it turns this off to avoid a duplicate child.
+   */
+  createMemberOnSignup?: boolean;
 }
 
-export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: AuthModalProps) {
+export default function AuthModal({
+  isOpen,
+  onClose,
+  defaultRole = 'parent',
+  initialMode = 'signin',
+  onAuthenticated,
+  createMemberOnSignup = true,
+}: AuthModalProps) {
   const { loginAs, addPlayer, groups } = useAcademy();
   const { showToast } = useToast();
   const router = useRouter();
@@ -66,6 +85,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
       setIsClosing(false);
       setLoginSuccess(false);
       setErrorMsg('');
+      setAuthMode(initialMode);
     } else {
       setIsClosing(true);
       const timer = setTimeout(() => {
@@ -75,7 +95,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
       }, 220);
       return () => clearTimeout(timer);
     }
-  }, [isOpen]);
+  }, [isOpen, initialMode]);
 
   // Smooth close handler with full exit animation
   const handleSmoothClose = useCallback(() => {
@@ -150,6 +170,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
     let activeName = fullName;
     let activePhone = phone;
     let activeUid: string | undefined = undefined;
+    let activeVerified: boolean | undefined = undefined;
 
     // Firebase authentication if configured
     if (isFirebaseConfigured()) {
@@ -163,7 +184,10 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
           setIsLoading(false);
           return;
         }
-        if (res.user) activeUid = res.user.uid;
+        if (res.user) {
+          activeUid = res.user.uid;
+          activeVerified = res.user.emailVerified;
+        }
       } else {
         const res = await firebaseService.signIn(email, password);
         if (!res.success && !res.fallback) {
@@ -171,7 +195,10 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
           setIsLoading(false);
           return;
         }
-        if (res.user) activeUid = res.user.uid;
+        if (res.user) {
+          activeUid = res.user.uid;
+          activeVerified = res.user.emailVerified;
+        }
         if (res.profile) {
           if (res.profile.fullName) activeName = res.profile.fullName;
           if (res.profile.phone) activePhone = res.profile.phone;
@@ -188,7 +215,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
     let createdChildId: string | undefined = undefined;
 
     // If academy member signs up, create their player profile directly with clean new-member state
-    if (authMode === 'signup') {
+    if (authMode === 'signup' && createMemberOnSignup) {
       activeRole = 'parent';
       const selectedGroup = groups.find(g => g.id === selectedGroupId) || groups[0];
       const nameParts = activeName.trim().split(' ');
@@ -233,7 +260,8 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
       name: activeName || (activeRole === 'coach' || activeRole === 'admin' ? 'მწვრთნელი / მენეჯერი' : 'აკადემიის წევრი'),
       email: email,
       phone: activePhone,
-      assignedPlayerId: createdChildId
+      assignedPlayerId: createdChildId,
+      ...(activeVerified !== undefined ? { emailVerified: activeVerified } : {}),
     });
 
     setIsLoading(false);
@@ -241,7 +269,9 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
 
     showToast(
       authMode === 'signup'
-        ? 'რეგისტრაცია წარმატებით დასრულდა!'
+        ? isFirebaseConfigured()
+          ? 'რეგისტრაცია დასრულდა! დაადასტურეთ ელ-ფოსტა — ბმული გამოგიგზავნეთ.'
+          : 'რეგისტრაცია წარმატებით დასრულდა!'
         : 'ავტორიზაცია წარმატებით შესრულდა!',
       'success'
     );
@@ -266,7 +296,10 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
 
     setTimeout(() => {
       setIsClosing(true);
-      if (activeRole === 'coach' || activeRole === 'admin') {
+      if (onAuthenticated) {
+        // The caller (e.g. the booking form) continues by itself.
+        onAuthenticated();
+      } else if (activeRole === 'coach' || activeRole === 'admin') {
         router.push('/admin');
       } else {
         router.push('/portal');
@@ -444,11 +477,11 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
           {/* Full name input (Only in Signup mode) */}
           {authMode === 'signup' && (
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+              <label htmlFor="auth-full-name" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
                 სახელი და გვარი
               </label>
               <div className="relative">
-                <input
+                <input id="auth-full-name" autoComplete="name"
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -462,13 +495,13 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
           )}
 
           {/* Group selector for Academy Member (Only in Member Signup mode) */}
-          {authMode === 'signup' && selectedRole === 'parent' && (
+          {authMode === 'signup' && selectedRole === 'parent' && createMemberOnSignup && (
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+              <label htmlFor="auth-group" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
                 ასაკობრივი ჯგუფი / კატეგორია
               </label>
               <div className="relative">
-                <select
+                <select id="auth-group"
                   value={selectedGroupId}
                   onChange={(e) => setSelectedGroupId(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-800 focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all truncate"
@@ -486,11 +519,11 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
           {/* Phone input (Only in Signup mode) */}
           {authMode === 'signup' && (
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+              <label htmlFor="auth-phone" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
                 ტელეფონის ნომერი
               </label>
               <div className="relative">
-                <input
+                <input id="auth-phone" autoComplete="tel"
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -504,11 +537,11 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
 
           {/* Email input */}
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+            <label htmlFor="auth-email" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
               ელ-ფოსტა
             </label>
             <div className="relative">
-              <input
+              <input id="auth-email" autoComplete="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -524,7 +557,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
           {authMode !== 'forgot' && (
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                <label htmlFor="auth-password" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
                   პაროლი
                 </label>
                 {authMode === 'signin' && (
@@ -542,7 +575,7 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
                 )}
               </div>
               <div className="relative">
-                <input
+                <input id="auth-password" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -562,6 +595,21 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
                 </button>
               </div>
             </div>
+          )}
+
+          {authMode === 'signup' && (
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              რეგისტრაციით ეთანხმებით, რომ თქვენს და თქვენი შვილის მონაცემებს დავამუშავებთ{' '}
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noopener"
+                className="text-blue-700 font-bold hover:underline"
+              >
+                კონფიდენციალურობის პოლიტიკის
+              </a>{' '}
+              შესაბამისად.
+            </p>
           )}
 
           {/* Submit Button */}

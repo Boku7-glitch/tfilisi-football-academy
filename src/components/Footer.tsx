@@ -3,6 +3,7 @@
 import React from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import Image from 'next/image';
+import Link from 'next/link';
 
 export default function Footer() {
   const { t } = useLanguage();
@@ -118,8 +119,11 @@ export default function Footer() {
         </div>
 
         {/* Footer Bottom Bar */}
-        <div className="pt-6 sm:pt-8 flex items-center justify-center text-xs text-slate-500 text-center">
+        <div className="pt-6 sm:pt-8 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-xs text-slate-500 text-center">
           <p>{t.footer.rights}</p>
+          <Link href="/privacy" className="text-slate-400 hover:text-white underline-offset-2 hover:underline transition-colors">
+            კონფიდენციალურობის პოლიტიკა
+          </Link>
         </div>
       </div>
     </footer>

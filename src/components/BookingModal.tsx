@@ -7,6 +7,12 @@ import { Coach } from '../data/mockData';
 import { useLanguage } from '../context/LanguageContext';
 import { useAcademy, AcademyGroup } from '../context/AcademyContext';
 import { useToast } from '../context/ToastContext';
+import { isFirebaseConfigured } from '../lib/firebase/config';
+import AuthModal from './AuthModal';
+
+// With Firebase, a child can only be saved by a signed-in parent (see firestore.rules),
+// so visitors without an account sign up / sign in first and then continue here.
+const FIREBASE_MODE = isFirebaseConfigured();
 
 interface BookingModalProps {
   isOpen: boolean;
@@ -35,6 +41,9 @@ export default function BookingModal({
   const router = useRouter();
 
   const [isSuccess, setIsSuccess] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup');
+  const needsAccount = FIREBASE_MODE && !currentUser;
   const [loading, setLoading] = useState(false);
 
   // Member enrollment details
@@ -51,6 +60,9 @@ export default function BookingModal({
   const [cardCvc, setCardCvc] = useState('');
 
   if (!isOpen) return null;
+
+  // With Firebase the child is always registered under the signed-in account's email.
+  const effectiveEmail = FIREBASE_MODE ? currentUser?.email || '' : parentEmail;
 
   const title = group
     ? language === 'ka'
@@ -69,7 +81,12 @@ export default function BookingModal({
       showToast('გთხოვთ შეიყვანოთ სწორი ტელეფონის ნომერი', 'error');
       return;
     }
-    if (parentEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail.trim())) {
+    if (needsAccount) {
+      setAuthMode('signup');
+      setAuthOpen(true);
+      return;
+    }
+    if (effectiveEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(effectiveEmail.trim())) {
       showToast('გთხოვთ შეიყვანოთ სწორი ელ-ფოსტა', 'error');
       return;
     }
@@ -94,9 +111,9 @@ export default function BookingModal({
         coachName: coach?.name || targetGroup.coachName,
         locationId: targetGroup.locationId,
         locationName: locationName || targetGroup.locationName,
-        parentName: parentName || `${firstName} ${lastName}`,
+        parentName: parentName || currentUser?.name || `${firstName} ${lastName}`,
         parentPhone: parentPhone || '+995 599 00 00 00',
-        parentEmail: parentEmail || 'member@tfilisifa.ge',
+        parentEmail: effectiveEmail || 'member@tfilisifa.ge',
         isIndividualTraining: Boolean(coach),
         monthlyFee: fee,
         paymentStatus: 'paid',
@@ -107,13 +124,18 @@ export default function BookingModal({
           : `ონლაინ ჩარიცხვა ჯგუფში: ${group?.name}`,
       });
 
-      // Automatically activate user as an active academy member
-      loginAs('parent', {
-        name: parentName || `${firstName} ${lastName}`,
-        email: parentEmail || 'member@tfilisifa.ge',
-        phone: parentPhone,
-        assignedPlayerId: createdPlayer.id,
-      });
+      if (FIREBASE_MODE && currentUser) {
+        // Keep the real signed-in account (and its role); just point the portal at the new child.
+        loginAs(currentUser.role, { ...currentUser, assignedPlayerId: createdPlayer.id });
+      } else {
+        // Local demo mode: activate a demo parent session.
+        loginAs('parent', {
+          name: parentName || `${firstName} ${lastName}`,
+          email: parentEmail || 'member@tfilisifa.ge',
+          phone: parentPhone,
+          assignedPlayerId: createdPlayer.id,
+        });
+      }
 
       setLoading(false);
       setIsSuccess(true);
@@ -132,6 +154,7 @@ export default function BookingModal({
   };
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="relative w-full max-w-lg bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
         
@@ -146,7 +169,7 @@ export default function BookingModal({
               <p className="text-[10px] sm:text-xs text-blue-400 font-mono">{t.bookingModal.subTitle}</p>
             </div>
           </div>
-          <button
+          <button aria-label="დახურვა"
             type="button"
             onClick={handleClose}
             className="p-1 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white"
@@ -183,6 +206,41 @@ export default function BookingModal({
                   className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   {t.bookingModal.finishBtn}
+                </button>
+              </div>
+            </div>
+          ) : needsAccount ? (
+            <div className="text-center py-4 space-y-4">
+              <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto border border-blue-200">
+                <Shield className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h4 className="text-base font-black text-slate-900">ჯერ შექმენით ანგარიში</h4>
+                <p className="text-xs text-slate-600 max-w-sm mx-auto leading-relaxed">
+                  მოთამაშის რეგისტრაციისთვის საჭიროა მშობლის ანგარიში. ასე ბავშვის მონაცემები,
+                  განრიგი და გადახდები თქვენს პირად კაბინეტში შეინახება.
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 text-left">
+                <div className="text-[10px] uppercase font-extrabold text-blue-700 tracking-wider">
+                  {t.bookingModal.selectedProgram}
+                </div>
+                <div className="text-sm font-black text-slate-900">{title}</div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('signup'); setAuthOpen(true); }}
+                  className="w-full py-3 rounded-xl text-xs sm:text-sm font-black bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm"
+                >
+                  ანგარიშის შექმნა
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setAuthMode('signin'); setAuthOpen(true); }}
+                  className="w-full py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
+                >
+                  უკვე მაქვს ანგარიში — შესვლა
                 </button>
               </div>
             </div>
@@ -277,10 +335,11 @@ export default function BookingModal({
                       type="email"
                       autoComplete="email"
                       required
-                      value={parentEmail}
+                      value={effectiveEmail}
                       onChange={(e) => setParentEmail(e.target.value)}
+                      readOnly={FIREBASE_MODE}
                       placeholder="parent@example.com"
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-900"
+                      className={`w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-900 ${FIREBASE_MODE ? 'bg-slate-100 text-slate-600' : 'bg-white'}`}
                     />
                   </div>
                 </div>
@@ -403,5 +462,13 @@ export default function BookingModal({
 
       </div>
     </div>
+    <AuthModal
+      isOpen={authOpen}
+      onClose={() => setAuthOpen(false)}
+      initialMode={authMode}
+      createMemberOnSignup={false}
+      onAuthenticated={() => setAuthOpen(false)}
+    />
+    </>
   );
 }

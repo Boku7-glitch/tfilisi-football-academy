@@ -21,11 +21,14 @@ import {
   ChevronRight,
   Printer,
   Users,
-  Bell
+  Bell,
+  MailCheck
 } from 'lucide-react';
 import { useAcademy, BillingRecord, getCurrentBillingPeriod } from '../../context/AcademyContext';
 import AuthModal from '../../components/AuthModal';
 import Image from 'next/image';
+import { isFirebaseConfigured } from '../../lib/firebase/config';
+import { firebaseService } from '../../lib/firebase/service';
 
 export default function UserPortalPage() {
   const { 
@@ -38,7 +41,8 @@ export default function UserPortalPage() {
     payBillingRecord, 
     logout,
     loginAs,
-    addPlayer
+    addPlayer,
+    refreshEmailVerification
   } = useAcademy();
   const router = useRouter();
 
@@ -46,6 +50,34 @@ export default function UserPortalPage() {
   const [activeTab, setActiveTab] = useState<'schedule' | 'billing' | 'profile'>('schedule');
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  // Firebase: parents confirm their email before they can see children and bills (see firestore.rules).
+  const needsEmailConfirm =
+    isFirebaseConfigured() && currentUser?.role === 'parent' && currentUser.emailVerified !== true;
+  const [verifyBusy, setVerifyBusy] = useState<'check' | 'resend' | null>(null);
+  const [verifyMsg, setVerifyMsg] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
+
+  const handleCheckVerified = async () => {
+    setVerifyBusy('check');
+    setVerifyMsg(null);
+    const ok = await refreshEmailVerification();
+    setVerifyBusy(null);
+    if (!ok) {
+      setVerifyMsg({ type: 'error', text: 'ელ-ფოსტა ჯერ არ არის დადასტურებული. გახსენით წერილი და დააჭირეთ ბმულს.' });
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setVerifyBusy('resend');
+    setVerifyMsg(null);
+    const res = await firebaseService.sendVerificationEmail();
+    setVerifyBusy(null);
+    setVerifyMsg(
+      res.success
+        ? { type: 'info', text: `ბმული ხელახლა გაიგზავნა: ${currentUser?.email}. შეამოწმეთ Spam საქაღალდეც.` }
+        : { type: 'error', text: res.error || 'ბმულის გაგზავნა ვერ მოხერხდა.' }
+    );
+  };
 
   const handleLogout = () => {
     setIsLoggingOut(true);
@@ -204,12 +236,12 @@ export default function UserPortalPage() {
       {/* Top Portal Header */}
       <header className="bg-[#061325] border-b border-slate-800 text-white sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16 sm:h-20 gap-4">
+          <div className="flex items-center justify-between min-h-16 sm:h-20 py-2 sm:py-0 gap-3 sm:gap-4">
             
             {/* Left: Brand & Portal Badge */}
-            <div className="flex items-center gap-3">
-              <Link href="/" className="flex items-center gap-2 group">
-                <div className="w-10 h-10 rounded-full bg-white p-1 border-2 border-blue-400 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+              <Link href="/" className="flex items-center gap-2 group shrink-0" aria-label="მთავარ გვერდზე დაბრუნება">
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white p-1 border-2 border-blue-400 flex items-center justify-center shrink-0">
                   <Image
                     src="/logo/tfilisi-crest-navy.svg"
                     width={96}
@@ -219,23 +251,23 @@ export default function UserPortalPage() {
                   />
                 </div>
               </Link>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-black text-sm sm:text-base tracking-tight uppercase">
+                  <span className="font-black text-xs sm:text-base tracking-tight uppercase leading-tight break-words">
                     მომხმარებლის პირადი კაბინეტი
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-mono font-bold border border-emerald-500/30">
+                  <span className="hidden md:inline-block shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-mono font-bold border border-emerald-500/30">
                     USER PORTAL
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p className="hidden sm:block text-[11px] text-slate-400">
                   მოთამაშის დახურული სივრცე · ტფილისის აკადემია
                 </p>
               </div>
             </div>
 
             {/* Right: User Avatar & Logout */}
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <div className="hidden sm:flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
                 <User className="w-4 h-4 text-sky-400" />
                 <span className="font-bold text-slate-200">
@@ -245,7 +277,8 @@ export default function UserPortalPage() {
 
               <Link
                 href="/"
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold transition-colors flex items-center gap-1.5"
+                aria-label="მთავარზე"
+                className="h-8 px-2.5 sm:px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-bold transition-colors flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">მთავარზე</span>
@@ -275,19 +308,19 @@ export default function UserPortalPage() {
         </div>
 
         {/* Portal Tabs Bar */}
-        {activePlayer && (
-          <div className="bg-[#030e1d] px-4 sm:px-8 border-t border-slate-800/80 overflow-x-auto">
-            <div className="max-w-7xl mx-auto flex gap-1 sm:gap-2">
+        {activePlayer && !needsEmailConfirm && (
+          <div className="bg-[#030e1d] px-2 sm:px-8 border-t border-slate-800/80 sm:overflow-x-auto">
+            <div className="max-w-7xl mx-auto grid grid-cols-3 sm:flex gap-1 sm:gap-2">
               
               <button
                 onClick={() => setActiveTab('schedule')}
-                className={`px-4 py-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+                className={`px-1.5 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-sm font-black border-b-2 transition-all flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 text-center leading-tight sm:whitespace-nowrap ${
                   activeTab === 'schedule'
                     ? 'border-blue-500 text-white bg-white/5'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <Calendar className="w-4 h-4 text-blue-400" />
+                <Calendar className="w-4 h-4 text-blue-400 shrink-0" />
                 <span>განრიგი & მატჩები</span>
                 {playerMatches.filter(m => m.status === 'upcoming').length > 0 && (
                   <span className="text-[10px] px-1.5 py-0.2 bg-blue-600 text-white rounded-full font-mono">
@@ -298,30 +331,30 @@ export default function UserPortalPage() {
 
               <button
                 onClick={() => setActiveTab('billing')}
-                className={`px-4 py-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+                className={`px-1.5 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-sm font-black border-b-2 transition-all flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 text-center leading-tight sm:whitespace-nowrap ${
                   activeTab === 'billing'
                     ? 'border-blue-500 text-white bg-white/5'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <CreditCard className="w-4 h-4 text-emerald-400" />
+                <CreditCard className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>ფინანსები & გადახდა</span>
                 {currentPendingBill && (
                   <span className="text-[10px] px-1.5 py-0.2 bg-amber-500 text-slate-950 font-black rounded-full font-mono animate-pulse">
-                    გადასახდელია ₾{currentPendingBill.amount}
+                    <span className="hidden sm:inline">გადასახდელია </span>₾{currentPendingBill.amount}
                   </span>
                 )}
               </button>
 
               <button
                 onClick={() => setActiveTab('profile')}
-                className={`px-4 py-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+                className={`px-1.5 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-sm font-black border-b-2 transition-all flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 text-center leading-tight sm:whitespace-nowrap ${
                   activeTab === 'profile'
                     ? 'border-blue-500 text-white bg-white/5'
                     : 'border-transparent text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <User className="w-4 h-4 text-sky-400" />
+                <User className="w-4 h-4 text-sky-400 shrink-0" />
                 <span>პერსონალური პროფილი</span>
               </button>
 
@@ -366,6 +399,53 @@ export default function UserPortalPage() {
                 მთავარ გვერდზე დაბრუნება
               </Link>
             </div>
+          </div>
+        ) : needsEmailConfirm ? (
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-md p-6 sm:p-10 space-y-5 max-w-xl mx-auto text-center">
+            <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto border border-blue-200 shadow-xs">
+              <MailCheck className="w-8 h-8" />
+            </div>
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900">
+              დაადასტურეთ ელ-ფოსტა
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+              უსაფრთხოებისთვის, ბავშვის მონაცემებს და გადახდებს ელ-ფოსტის დადასტურების შემდეგ ნახავთ.
+              დადასტურების ბმული გამოგიგზავნეთ მისამართზე{' '}
+              <span className="font-bold text-slate-900 break-all">{currentUser.email}</span>.
+              გახსენით წერილი, დააჭირეთ ბმულს და შემდეგ ქვემოთ მოცემულ ღილაკს.
+            </p>
+            {verifyMsg && (
+              <div
+                className={`p-3 rounded-xl text-xs text-left border ${
+                  verifyMsg.type === 'error'
+                    ? 'bg-red-50 text-red-700 border-red-200'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                }`}
+              >
+                {verifyMsg.text}
+              </div>
+            )}
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleCheckVerified}
+                disabled={verifyBusy !== null}
+                className="w-full px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-black text-xs sm:text-sm shadow-md transition-all"
+              >
+                {verifyBusy === 'check' ? 'მოწმდება...' : 'უკვე დავადასტურე'}
+              </button>
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={verifyBusy !== null}
+                className="w-full px-5 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-60 text-slate-700 font-bold text-xs sm:text-sm transition-all"
+              >
+                {verifyBusy === 'resend' ? 'იგზავნება...' : 'ბმულის ხელახლა გაგზავნა'}
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              წერილი ვერ იპოვეთ? შეამოწმეთ Spam / Promotions საქაღალდე.
+            </p>
           </div>
         ) : !activePlayer ? (
           <div className="bg-white rounded-3xl border border-slate-200 shadow-md p-6 sm:p-10 space-y-6 max-w-2xl mx-auto">
@@ -755,7 +835,61 @@ export default function UserPortalPage() {
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto">
+                  {/* Phones: one card per bill */}
+                  <div className="md:hidden divide-y divide-slate-100 border-t border-slate-100">
+                    {playerBilling.map((bill) => (
+                      <div key={bill.id} className="py-3 space-y-2">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm text-slate-900">{bill.month} {bill.year}</div>
+                            <div className="font-mono text-[11px] text-slate-500 break-all">{bill.receiptNumber || bill.id}</div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="font-mono font-black text-sm text-slate-900">₾{bill.amount}.00</div>
+                            {bill.status === 'paid' ? (
+                              <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                                გადახდილი
+                              </span>
+                            ) : (
+                              <span className="inline-block mt-0.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-100 text-amber-800">
+                                გადასახდელი
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 text-[11px] text-slate-500">
+                          <span>
+                            {bill.paidAt || `ვადა: ${bill.dueDate}`}
+                            {bill.paymentMethod && (
+                              <span className="ml-1.5 font-mono font-bold uppercase text-slate-700">
+                                · {bill.paymentMethod.replace('_', ' ')}
+                              </span>
+                            )}
+                          </span>
+                          {bill.status === 'paid' ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedReceipt(bill)}
+                              className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] transition-colors inline-flex items-center gap-1"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>ქვითარი</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setPaymentModalOpen(true)}
+                              className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] transition-colors"
+                            >
+                              გადახდა
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-500">
@@ -934,7 +1068,7 @@ export default function UserPortalPage() {
                 <CreditCard className="w-5 h-5 text-sky-400" />
                 <h3 className="font-black text-base">საფასურის ონლაინ გადახდა</h3>
               </div>
-              <button
+              <button aria-label="დახურვა"
                 type="button"
                 onClick={() => setPaymentModalOpen(false)}
                 className="text-slate-400 hover:text-white transition-colors"
@@ -1067,7 +1201,7 @@ export default function UserPortalPage() {
                   <div className="text-[10px] text-slate-400">ოფიციალური ელექტრონული ქვითარი</div>
                 </div>
               </div>
-              <button
+              <button aria-label="დახურვა"
                 type="button"
                 onClick={() => setSelectedReceipt(null)}
                 className="text-slate-400 hover:text-slate-900 transition-colors"

@@ -9,6 +9,7 @@ npm install
 npm run dev      # http://localhost:3000
 npm run build    # production build
 npm run lint
+npm test         # unit tests (Vitest, files in tests/)
 ```
 
 Copy `.env.example` to `.env.local` and fill in the values. Without the Firebase values the site runs

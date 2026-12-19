@@ -2,6 +2,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
+  sendEmailVerification,
+  reload,
   signOut as fbSignOut,
   updateProfile,
   onAuthStateChanged as fbOnAuthStateChanged,
@@ -87,6 +89,30 @@ export const {
   getNews,
 } = catalogService;
 
+// ── Failed writes ──
+// The site updates the screen straight away and saves to Firestore in the background. If that save
+// fails (no permission, no connection…), listeners registered here are told, so the user can be warned
+// instead of believing the change was saved. See components/WriteErrorToaster.tsx.
+export type WriteErrorInfo = { action: 'save' | 'delete'; collection: string; id: string; code?: string };
+const writeErrorListeners = new Set<(info: WriteErrorInfo) => void>();
+
+export function onWriteError(listener: (info: WriteErrorInfo) => void): () => void {
+  writeErrorListeners.add(listener);
+  return () => {
+    writeErrorListeners.delete(listener);
+  };
+}
+
+function reportWriteError(info: WriteErrorInfo) {
+  writeErrorListeners.forEach((listener) => {
+    try {
+      listener(info);
+    } catch {
+      // a broken listener must not break saving
+    }
+  });
+}
+
 export const firebaseService = {
   // 1. Sign Up User. Every new account is a parent; coaches and admins are promoted
   // by changing users/{uid}.role in the Firebase console (users cannot change it themselves).
@@ -116,6 +142,15 @@ export const firebaseService = {
         phone: userData.phone || '',
         createdAt: new Date().toISOString(),
       });
+
+      // Ask the new parent to confirm their email. Until they do, firestore.rules hide
+      // children and bills from them, so nobody can see a child by signing up with someone else's email.
+      try {
+        auth.languageCode = 'ka';
+        await sendEmailVerification(userCred.user);
+      } catch (e) {
+        console.warn('Firebase sendEmailVerification failed:', e);
+      }
 
       return { success: true, user: userCred.user };
     } catch (error) {
@@ -182,6 +217,42 @@ export const firebaseService = {
         errorMsg = 'გთხოვთ შეიყვანოთ სწორი ელ-ფოსტის მისამართი.';
       }
       return { success: false, error: errorMsg };
+    }
+  },
+
+  // 5. Send the "confirm your email" link again to the signed-in user
+  async sendVerificationEmail() {
+    if (!isFirebaseConfigured() || !auth?.currentUser) {
+      return { success: false, error: 'გთხოვთ ჯერ შეხვიდეთ სისტემაში.' };
+    }
+    try {
+      auth.languageCode = 'ka';
+      await sendEmailVerification(auth.currentUser);
+      return { success: true };
+    } catch (error) {
+      console.warn('Firebase sendEmailVerification failed:', error);
+      return {
+        success: false,
+        error:
+          errorCode(error) === 'auth/too-many-requests'
+            ? 'ბმული ახლახან გაიგზავნა. გთხოვთ, რამდენიმე წუთში სცადოთ თავიდან.'
+            : 'ბმულის გაგზავნა ვერ მოხერხდა. სცადეთ მოგვიანებით.',
+      };
+    }
+  },
+
+  // 5b. Check whether the signed-in user has clicked the confirmation link in the meantime.
+  // The ID token is refreshed as well, so firestore.rules see email_verified == true right away.
+  async refreshEmailVerified(): Promise<boolean> {
+    if (!isFirebaseConfigured() || !auth?.currentUser) return false;
+    try {
+      await reload(auth.currentUser);
+      if (!auth.currentUser.emailVerified) return false;
+      await auth.currentUser.getIdToken(true);
+      return true;
+    } catch (e) {
+      console.warn('Firebase reload failed:', e);
+      return false;
     }
   },
 
@@ -262,6 +333,7 @@ export const firebaseService = {
       return true;
     } catch (e) {
       console.warn(`Firestore saveDocument("${collectionName}/${id}") skipped:`, e);
+      reportWriteError({ action: 'save', collection: collectionName, id, code: errorCode(e) });
       return false;
     }
   },
@@ -273,6 +345,7 @@ export const firebaseService = {
       return true;
     } catch (e) {
       console.warn(`Firestore deleteDocument("${collectionName}/${id}") skipped:`, e);
+      reportWriteError({ action: 'delete', collection: collectionName, id, code: errorCode(e) });
       return false;
     }
   },

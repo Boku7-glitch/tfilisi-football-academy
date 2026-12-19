@@ -1,582 +1,42 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   LocationItem,
   NewsItem,
   Coach,
   StaffMember,
-  TeamGroup,
   locationsData as initialLocationsData,
   coachesData as initialCoachesData,
   staffData as initialStaffData,
   newsData as initialNewsData,
-  teamGroupsData as initialTeamGroupsData,
 } from '../data/mockData';
 import { catalogService, firebaseService } from '../lib/firebase/service';
 import { isFirebaseConfigured } from '../lib/firebase/config';
+import type {
+  UserRole,
+  AuthUser,
+  Player,
+  AcademyGroup,
+  MatchEvent,
+  BillingRecord,
+  AcademyContextType,
+} from './academy/types';
+import { getCurrentBillingPeriod } from './academy/billing';
+import {
+  STORAGE_KEYS,
+  INITIAL_GROUPS,
+  INITIAL_PLAYERS,
+  INITIAL_MATCHES,
+  INITIAL_BILLING,
+  normalizeGroupId,
+  sanitizeCoachText,
+  mapTeamGroupsToAcademyGroups,
+} from './academy/seedData';
 
-export type UserRole = 'admin' | 'coach' | 'parent' | 'guest';
-
-export interface AuthUser {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  phone?: string;
-  avatar?: string;
-  assignedGroupId?: string;
-  assignedPlayerId?: string;
-}
-
-export interface Player {
-  id: string;
-  firstName: string;
-  lastName: string;
-  birthYear: number;
-  age: number;
-  position: string;
-  jerseyNumber: number;
-  groupId: string;
-  groupName: string;
-  coachId: string;
-  coachName: string;
-  locationId: string;
-  locationName: string;
-  parentName: string;
-  parentPhone: string;
-  parentEmail: string;
-  isIndividualTraining: boolean;
-  monthlyFee: number;
-  paymentStatus: 'paid' | 'overdue' | 'pending';
-  lastPaymentDate?: string;
-  attendanceRate: number;
-  photo?: string;
-  medicalClearance: boolean;
-  notes?: string;
-  createdAt?: number;
-}
-
-export interface AcademyGroup {
-  id: string;
-  name: string;
-  category: string;
-  ageRange?: string;
-  birthYears: string;
-  coachId: string;
-  coachName: string;
-  coachRole?: string;
-  locationId: string;
-  locationName: string;
-  days: string;
-  hours: string;
-  pitch: string;
-  intensity?: string;
-  monthlyFee: number;
-  studentCount: number;
-  maxCapacity: number;
-}
-
-export interface MatchEvent {
-  id: string;
-  groupId: string;
-  groupName: string;
-  type: 'match' | 'tournament' | 'friendly';
-  title: string;
-  opponent: string;
-  date: string;
-  time: string;
-  venue: string;
-  notes?: string;
-  status: 'upcoming' | 'completed' | 'cancelled';
-  score?: string;
-  createdByCoachId: string;
-  createdAt?: number;
-}
-
-export interface BillingRecord {
-  id: string;
-  playerId: string;
-  /** Lower-case email of the player's parent; lets parents load only their own bills. */
-  parentEmail?: string;
-  playerName: string;
-  groupName: string;
-  month: string;
-  year: number;
-  amount: number;
-  status: 'paid' | 'overdue' | 'pending';
-  dueDate: string;
-  paidAt?: string;
-  paymentMethod?: 'visa' | 'mastercard' | 'apple_pay' | 'google_pay';
-  transactionId?: string;
-  trainingType: 'standard' | 'individual';
-  receiptNumber?: string;
-  reminderSentAt?: string;
-}
-
-interface AcademyContextType {
-  isLoaded: boolean;
-  currentUser: AuthUser | null;
-  players: Player[];
-  groups: AcademyGroup[];
-  matchEvents: MatchEvent[];
-  billingRecords: BillingRecord[];
-  news: NewsItem[];
-  coaches: Coach[];
-  staff: StaffMember[];
-  locations: LocationItem[];
-  // Auth actions
-  loginAs: (role: UserRole, customUser?: Partial<AuthUser>) => void;
-  logout: () => void;
-  // Match & Tournament actions (Coach & Admin)
-  addMatchEvent: (event: Omit<MatchEvent, 'id' | 'status'>) => void;
-  updateMatchEvent: (id: string, updates: Partial<MatchEvent>) => void;
-  deleteMatchEvent: (id: string) => void;
-  // Player actions (Admin & Registration)
-  addPlayer: (player: Omit<Player, 'id'> & { id?: string }) => Player;
-  updatePlayer: (id: string, updates: Partial<Player>) => void;
-  deletePlayer: (id: string) => void;
-  // Billing actions (Parent & Admin)
-  payBillingRecord: (recordId: string, method: 'visa' | 'mastercard' | 'apple_pay' | 'google_pay') => Promise<boolean>;
-  sendPaymentReminder: (playerId: string) => { success: boolean; message: string };
-  markRecordPaidManually: (recordId: string) => void;
-  // CMS actions (News, Coaches, Locations, Groups)
-  addNewsItem: (item: Omit<NewsItem, 'id' | 'slug'>) => void;
-  updateNewsItem: (id: string, updates: Partial<NewsItem>) => void;
-  deleteNewsItem: (id: string) => void;
-  addCoach: (coach: Omit<Coach, 'id'>) => void;
-  updateCoach: (id: string, updates: Partial<Coach>) => void;
-  deleteCoach: (id: string) => void;
-  addLocation: (loc: Omit<LocationItem, 'id' | 'slug'>) => void;
-  updateLocation: (id: string, updates: Partial<LocationItem>) => void;
-  deleteLocation: (id: string) => void;
-  addGroup: (grp: Omit<AcademyGroup, 'id'>) => void;
-  updateGroup: (id: string, updates: Partial<AcademyGroup>) => void;
-  deleteGroup: (id: string) => void;
-}
-
-const GEORGIAN_MONTHS = [
-  'იანვარი',
-  'თებერვალი',
-  'მარტი',
-  'აპრილი',
-  'მაისი',
-  'ივნისი',
-  'ივლისი',
-  'აგვისტო',
-  'სექტემბერი',
-  'ოქტომბერი',
-  'ნოემბერი',
-  'დეკემბერი',
-];
-
-export function getCurrentBillingPeriod() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const monthIdx = now.getMonth();
-  const month = GEORGIAN_MONTHS[monthIdx] || 'დეკემბერი';
-  const paddedMonth = String(monthIdx + 1).padStart(2, '0');
-  return {
-    month,
-    year,
-    dueDate: `${year}-${paddedMonth}-25`,
-  };
-}
-
-const STORAGE_KEYS = {
-  USER: 'tfilisi_auth_user',
-  PLAYERS: 'tfilisi_players_v5',
-  GROUPS: 'tfilisi_groups_v5',
-  MATCHES: 'tfilisi_matches_v5',
-  BILLING: 'tfilisi_billing_v5',
-  NEWS: 'tfilisi_news_v5',
-  COACHES: 'tfilisi_coaches_v5',
-  STAFF: 'tfilisi_staff_v5',
-  LOCATIONS: 'tfilisi_locations_v5',
-};
-
-const LEGACY_GROUP_ID_MAP: Record<string, string> = {
-  'grp-vaz-u5': 'vaz-u5',
-  'grp-vaz-u6': 'vaz-u6',
-  'grp-vaz-u7-17': 'vaz-u7',
-  'grp-vaz-u8-18': 'vaz-u8',
-  'grp-vaz-u9': 'vaz-u9',
-  'grp-vaz-u10-1': 'vaz-u10-1',
-  'grp-vaz-u10-2': 'vaz-u10-2',
-  'grp-vaz-u11-1': 'vaz-u11-1',
-  'grp-vaz-u11-2': 'vaz-u11-2',
-  'grp-vaz-u12': 'vaz-u12',
-  'grp-vark105-u7': 'vark105-u7',
-  'grp-vark105-u8': 'vark105-u8',
-  'grp-seselia-all': 'seselia-all',
-  'grp-isani-u5u6': 'isani-u5',
-  'grp-isani-u7u8': 'isani-u7u8',
-  'grp-isani-u9u10u11-a': 'isani-u9u10u11',
-  'grp-isani-u9u10u11-b': 'isani-u9u10u11-b',
-  'grp-u12-saburtalo': 'vaz-u12',
-};
-
-function normalizeGroupId(groupId: string): string {
-  return LEGACY_GROUP_ID_MAP[groupId] || groupId;
-}
-
-function sanitizeCoachText(text: string): string {
-  return text
-    .replaceAll('ვაჩე ალქაიძე', 'ვაჩე ალფაიძე')
-    .replaceAll('კატო ჯობლიძე', 'ტატო ჯოგლიძე');
-}
-
-function mapTeamGroupsToAcademyGroups(
-  teamGroups: (TeamGroup | AcademyGroup)[],
-  locations: LocationItem[],
-  coaches: Coach[]
-): AcademyGroup[] {
-  return teamGroups.map((raw) => {
-    const loc = locations.find((l) => l.id === raw.locationId);
-    const coachText = sanitizeCoachText(
-      'coachName' in raw && raw.coachName ? raw.coachName : ('coach' in raw ? raw.coach : '')
-    );
-    const primaryCoachName = coachText.split('/')[0]?.trim() || '';
-    const matchedCoach = coaches.find(
-      (c) => c.name === primaryCoachName || coachText.includes(c.name)
-    );
-    const locationName =
-      ('locationName' in raw && raw.locationName) ||
-      (loc ? `${loc.name} (${loc.address})` : raw.locationId);
-
-    return {
-      id: raw.id,
-      name: raw.name,
-      category: raw.category,
-      ageRange: raw.ageRange,
-      birthYears: raw.birthYears,
-      coachId: ('coachId' in raw && raw.coachId) || matchedCoach?.id || '',
-      coachName: coachText,
-      coachRole: raw.coachRole,
-      locationId: raw.locationId,
-      locationName,
-      days: raw.days,
-      hours: raw.hours,
-      pitch: raw.pitch,
-      intensity: raw.intensity,
-      monthlyFee: raw.monthlyFee,
-      studentCount: 'studentCount' in raw ? raw.studentCount : 0,
-      maxCapacity:
-        'maxCapacity' in raw
-          ? raw.maxCapacity
-          : raw.locationId === 'varketili-seselia'
-          ? 30
-          : 20,
-    };
-  });
-}
-
-const INITIAL_GROUPS: AcademyGroup[] = mapTeamGroupsToAcademyGroups(
-  initialTeamGroupsData,
-  initialLocationsData,
-  initialCoachesData
-);
-
-const INITIAL_PLAYERS: Player[] = [
-  {
-    id: 'pl-01',
-    firstName: 'ნიკოლოზ',
-    lastName: 'ბერიძე',
-    birthYear: 2014,
-    age: 12,
-    position: 'შემტევი ნახევარმცველი',
-    jerseyNumber: 10,
-    groupId: 'vaz-u12',
-    groupName: 'ვაზისუბანი U-12',
-    coachId: 'c-niko-pant',
-    coachName: 'ნიკოლოზ ფანცულაია / ილია გორდაძე',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    parentName: 'ზურაბ ბერიძე',
-    parentPhone: '+995 599 12 34 56',
-    parentEmail: 'parent@tbilisifa.ge',
-    isIndividualTraining: false,
-    monthlyFee: 150,
-    paymentStatus: 'pending',
-    attendanceRate: 96,
-    medicalClearance: true,
-    notes: 'კაპიტანი, გამორჩეული ხედვა და ტექნიკა',
-  },
-  {
-    id: 'pl-02',
-    firstName: 'ლუკა',
-    lastName: 'მაისურაძე',
-    birthYear: 2016,
-    age: 10,
-    position: 'ცენტრალური მცველი',
-    jerseyNumber: 4,
-    groupId: 'vaz-u10-1',
-    groupName: 'ვაზისუბანი U-10 (1-ლი გუნდი)',
-    coachId: 'c-vache-alk',
-    coachName: 'ვაჩე ალფაიძე / ილია გორდაძე',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    parentName: 'ნინო მაისურაძე',
-    parentPhone: '+995 577 98 76 54',
-    parentEmail: 'nino.maisuradze@gmail.com',
-    isIndividualTraining: false,
-    monthlyFee: 150,
-    paymentStatus: 'paid',
-    lastPaymentDate: '2026-10-05',
-    attendanceRate: 92,
-    medicalClearance: true,
-    notes: 'სტაბილური დაცვა',
-  },
-  {
-    id: 'pl-03',
-    firstName: 'ალექსანდრე',
-    lastName: 'კალანდაძე',
-    birthYear: 2016,
-    age: 10,
-    position: 'თავდამსხმელი',
-    jerseyNumber: 9,
-    groupId: 'isani-u9u10u11',
-    groupName: 'ისანი U-9 / U-10 / U-11 (1-ლი ნაკადი)',
-    coachId: 'c-giorgi-melq',
-    coachName: 'გიორგი მელქაძე',
-    locationId: 'isani',
-    locationName: 'ისანი, 5 დეკემბერი, მანავის ქუჩა',
-    parentName: 'ირაკლი კალანდაძე',
-    parentPhone: '+995 595 44 33 22',
-    parentEmail: 'irakli.kal@yahoo.com',
-    isIndividualTraining: false,
-    monthlyFee: 150,
-    paymentStatus: 'overdue',
-    attendanceRate: 88,
-    medicalClearance: true,
-    notes: 'შესახსენებელია მიმდინარე თვის დავალიანება (150₾)',
-  },
-  {
-    id: 'pl-04',
-    firstName: 'სანდრო',
-    lastName: 'ჯაფარიძე',
-    birthYear: 2019,
-    age: 7,
-    position: 'მეკარე',
-    jerseyNumber: 1,
-    groupId: 'vark105-u7',
-    groupName: 'ვარკეთილი U-7',
-    coachId: 'c-vark-tbc',
-    coachName: 'ლევან ბოტკოველი',
-    locationId: 'varketili-105',
-    locationName: 'ვარკეთილი (105-ე სკოლა)',
-    parentName: 'თამარ ჯაფარიძე',
-    parentPhone: '+995 598 11 22 33',
-    parentEmail: 'tamar.j@gmail.com',
-    isIndividualTraining: false,
-    monthlyFee: 150,
-    paymentStatus: 'paid',
-    lastPaymentDate: '2026-10-03',
-    attendanceRate: 100,
-    medicalClearance: true,
-    notes: 'მეკარე',
-  },
-  {
-    id: 'pl-05',
-    firstName: 'გიორგი',
-    lastName: 'ღვინიაშვილი',
-    birthYear: 2018,
-    age: 8,
-    position: 'ფლანგის შემტევი',
-    jerseyNumber: 7,
-    groupId: 'vaz-u8',
-    groupName: 'ვაზისუბანი U-8',
-    coachId: 'c-tazo-iash',
-    coachName: 'თაზო იაშვილი / ირაკლი ყაველაშვილი',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    parentName: 'მამუკა ღვინიაშვილი',
-    parentPhone: '+995 591 77 88 99',
-    parentEmail: 'mamuka.gh@gmail.com',
-    isIndividualTraining: false,
-    monthlyFee: 150,
-    paymentStatus: 'overdue',
-    attendanceRate: 85,
-    medicalClearance: true,
-    notes: 'დავალიანება 150₾',
-  },
-  {
-    id: 'pl-06',
-    firstName: 'დაჩი',
-    lastName: 'ჩხეიძე',
-    birthYear: 2015,
-    age: 11,
-    position: 'საყრდენი ნახევარმცველი',
-    jerseyNumber: 6,
-    groupId: 'vaz-u11-1',
-    groupName: 'ვაზისუბანი U-11 (1-ლი გუნდი)',
-    coachId: 'c-kato-job',
-    coachName: 'ტატო ჯოგლიძე / ლაშა ხომასურიძე',
-    locationId: 'vazissubani',
-    locationName: 'ვაზისუბანი (172-ე სკოლა)',
-    parentName: 'ეკა ჩხეიძე',
-    parentPhone: '+995 599 33 55 77',
-    parentEmail: 'eka.chkheidze@mail.ru',
-    isIndividualTraining: false,
-    monthlyFee: 150,
-    paymentStatus: 'paid',
-    lastPaymentDate: '2026-10-08',
-    attendanceRate: 98,
-    medicalClearance: true,
-  },
-];
-
-const INITIAL_MATCHES: MatchEvent[] = [
-  {
-    id: 'match-01',
-    groupId: 'vaz-u12',
-    groupName: 'ვაზისუბანი U-12',
-    type: 'tournament',
-    title: 'ტფილისის შემოდგომის თასი - 1/4 ფინალი',
-    opponent: 'დინამო თბილისი U-12',
-    date: '2026-10-24',
-    time: '12:00',
-    venue: 'ვაზისუბნის კომპლექსი (172-ე სკოლა)',
-    notes: 'შეკრება 11:00-ზე. ფორმა: ძირითადი ლურჯი ეკიპირება. წყალი უზრუნველყოფილია.',
-    status: 'upcoming',
-    createdByCoachId: 'c-niko-pant',
-  },
-  {
-    id: 'match-02',
-    groupId: 'isani-u9u10u11',
-    groupName: 'ისანი U-9 / U-10 / U-11 (1-ლი ნაკადი)',
-    type: 'match',
-    title: 'საბავშვო ლიგა - ტური 8',
-    opponent: 'საბურთალო U-11',
-    date: '2026-10-28',
-    time: '15:00',
-    venue: 'ისანი, 5 დეკემბერი, მანავის ქუჩა',
-    notes: 'ოფიციალური კალენდარული თამაში. მშობლების დასწრება თავისუფალია.',
-    status: 'upcoming',
-    createdByCoachId: 'c-giorgi-melq',
-  },
-  {
-    id: 'match-03',
-    groupId: 'vaz-u10-1',
-    groupName: 'ვაზისუბანი U-10 (1-ლი გუნდი)',
-    type: 'friendly',
-    title: 'საკონტროლო ამხანაგური მატჩი',
-    opponent: 'ლოკომოტივი U-10',
-    date: '2026-10-18',
-    time: '14:30',
-    venue: 'ვაზისუბნის მინი სტადიონი',
-    notes: 'ტაქტიკური სქემის გამოცდა',
-    status: 'completed',
-    score: '3 - 1 (მოგება)',
-    createdByCoachId: 'c-vache-alk',
-  },
-];
-
-const INITIAL_BILLING: BillingRecord[] = [
-  {
-    id: 'bill-01',
-    playerId: 'pl-01',
-    playerName: 'ნიკოლოზ ბერიძე',
-    groupName: 'ვაზისუბანი U-12',
-    month: 'ოქტომბერი',
-    year: 2026,
-    amount: 150,
-    status: 'pending',
-    dueDate: '2026-10-25',
-    trainingType: 'standard',
-    receiptNumber: 'INV-2026-10-01',
-  },
-  {
-    id: 'bill-01-prev',
-    playerId: 'pl-01',
-    playerName: 'ნიკოლოზ ბერიძე',
-    groupName: 'ვაზისუბანი U-12',
-    month: 'სექტემბერი',
-    year: 2026,
-    amount: 150,
-    status: 'paid',
-    dueDate: '2026-09-25',
-    paidAt: '2026-09-21',
-    paymentMethod: 'visa',
-    transactionId: 'TX-94821',
-    trainingType: 'standard',
-    receiptNumber: 'INV-2026-09-14',
-  },
-  {
-    id: 'bill-02',
-    playerId: 'pl-02',
-    playerName: 'ლუკა მაისურაძე',
-    groupName: 'ვაზისუბანი U-10 (1-ლი გუნდი)',
-    month: 'ოქტომბერი',
-    year: 2026,
-    amount: 150,
-    status: 'paid',
-    dueDate: '2026-10-25',
-    paidAt: '2026-10-05',
-    paymentMethod: 'apple_pay',
-    transactionId: 'TX-94883',
-    trainingType: 'standard',
-    receiptNumber: 'INV-2026-10-02',
-  },
-  {
-    id: 'bill-03',
-    playerId: 'pl-03',
-    playerName: 'ალექსანდრე კალანდაძე',
-    groupName: 'ისანი U-9 / U-10 / U-11 (1-ლი ნაკადი)',
-    month: 'ოქტომბერი',
-    year: 2026,
-    amount: 150,
-    status: 'overdue',
-    dueDate: '2026-10-15',
-    trainingType: 'standard',
-    receiptNumber: 'INV-2026-10-03',
-  },
-  {
-    id: 'bill-04',
-    playerId: 'pl-04',
-    playerName: 'სანდრო ჯაფარიძე',
-    groupName: 'ვარკეთილი U-7',
-    month: 'ოქტომბერი',
-    year: 2026,
-    amount: 150,
-    status: 'paid',
-    dueDate: '2026-10-25',
-    paidAt: '2026-10-03',
-    paymentMethod: 'mastercard',
-    transactionId: 'TX-94750',
-    trainingType: 'standard',
-    receiptNumber: 'INV-2026-10-04',
-  },
-  {
-    id: 'bill-05',
-    playerId: 'pl-05',
-    playerName: 'გიორგი ღვინიაშვილი',
-    groupName: 'ვაზისუბანი U-8',
-    month: 'ოქტომბერი',
-    year: 2026,
-    amount: 150,
-    status: 'overdue',
-    dueDate: '2026-10-10',
-    trainingType: 'standard',
-    receiptNumber: 'INV-2026-10-05',
-  },
-  {
-    id: 'bill-06',
-    playerId: 'pl-06',
-    playerName: 'დაჩი ჩხეიძე',
-    groupName: 'ვაზისუბანი U-11 (1-ლი გუნდი)',
-    month: 'ოქტომბერი',
-    year: 2026,
-    amount: 150,
-    status: 'paid',
-    dueDate: '2026-10-25',
-    paidAt: '2026-10-08',
-    paymentMethod: 'google_pay',
-    transactionId: 'TX-94911',
-    trainingType: 'standard',
-    receiptNumber: 'INV-2026-10-06',
-  },
-];
+// Re-exported so existing imports from this file keep working.
+export type { UserRole, AuthUser, Player, AcademyGroup, MatchEvent, BillingRecord, AcademyContextType };
+export { getCurrentBillingPeriod };
 
 const AcademyContext = createContext<AcademyContextType | undefined>(undefined);
 
@@ -599,6 +59,8 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   const [storageLoaded, setStorageLoaded] = useState(false);
   // In Firebase mode we wait for the first auth callback before pages decide who the user is.
   const [authReady, setAuthReady] = useState(!FIREBASE_MODE);
+  // Set by the auth effect below, so refreshEmailVerification() can load a parent's data after they confirm.
+  const loadParentDataRef = useRef<((uid: string, email: string) => Promise<void>) | null>(null);
   const isLoaded = storageLoaded && authReady;
 
   // Load from localStorage & hydrate catalog from Firestore on client mount
@@ -763,6 +225,21 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     // The role always comes from the users/{uid} profile in Firestore (which users cannot edit
     // themselves, see firestore.rules), never from the browser.
     let lastUid: string | null = null;
+
+    // A parent's own children, bills and the match schedule.
+    const loadParentData = async (uid: string, email: string) => {
+      const [parentPlayers, fbMatches, parentBilling] = await Promise.all([
+        firebaseService.getPlayersForParent(email),
+        firebaseService.fetchCollection<MatchEvent>('matchEvents'),
+        firebaseService.getBillingForParent(email),
+      ]);
+      if (!isMounted || lastUid !== uid) return;
+      setPlayers((prev) => mergeById(parentPlayers.map(migratePlayer), prev));
+      if (fbMatches) setMatchEvents((prev) => mergeById(fbMatches, prev));
+      setBillingRecords((prev) => mergeById(parentBilling, prev));
+    };
+    loadParentDataRef.current = loadParentData;
+
     const unsubscribeAuth = firebaseService.onAuthStateChanged(async (fbUser) => {
       if (!isMounted) return;
 
@@ -800,6 +277,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
           avatar: displayName.substring(0, 2).toUpperCase(),
           assignedPlayerId: sameUser ? prev?.assignedPlayerId : undefined,
           assignedGroupId: role === 'coach' ? ((sameUser && prev?.assignedGroupId) || 'vaz-u12') : undefined,
+          emailVerified: fbUser.emailVerified,
         };
       });
       setAuthReady(true);
@@ -827,17 +305,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
               firebaseService.saveDocument('billingRecords', b.id, { parentEmail: emailByPlayer.get(b.playerId) });
             });
         }
-      } else if (email) {
-        const [parentPlayers, fbMatches, parentBilling] = await Promise.all([
-          firebaseService.getPlayersForParent(email),
-          firebaseService.fetchCollection<MatchEvent>('matchEvents'),
-          firebaseService.getBillingForParent(email),
-        ]);
-        if (!isMounted || lastUid !== fbUser.uid) return;
-        setPlayers((prev) => mergeById(parentPlayers.map(migratePlayer), prev));
-        if (fbMatches) setMatchEvents((prev) => mergeById(fbMatches, prev));
-        setBillingRecords((prev) => mergeById(parentBilling, prev));
+      } else if (email && fbUser.emailVerified) {
+        await loadParentData(fbUser.uid, email);
       }
+      // A parent who hasn't confirmed their email yet gets nothing: the portal asks them to confirm first.
     });
 
     return () => {
@@ -887,6 +358,17 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     };
 
     setCurrentUser(user);
+  };
+
+  const refreshEmailVerification = async (): Promise<boolean> => {
+    if (!FIREBASE_MODE || !currentUser) return false;
+    const verified = await firebaseService.refreshEmailVerified();
+    if (!verified) return false;
+    setCurrentUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+    if (currentUser.role === 'parent' && currentUser.email) {
+      await loadParentDataRef.current?.(currentUser.id, currentUser.email);
+    }
+    return true;
   };
 
   const logout = () => {
@@ -1227,6 +709,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         locations,
         loginAs,
         logout,
+        refreshEmailVerification,
         addMatchEvent,
         updateMatchEvent,
         deleteMatchEvent,

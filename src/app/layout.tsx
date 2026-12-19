@@ -27,6 +27,10 @@ export const metadata: Metadata = {
     locale: "ka_GE",
     siteName: "Tfilisi Football Academy",
   },
+  // Large preview picture on X/Twitter too (the picture itself is app/opengraph-image.tsx).
+  twitter: {
+    card: "summary_large_image",
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
