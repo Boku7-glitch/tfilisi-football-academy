@@ -189,7 +189,7 @@ export default function MatchesTab({ showToast }: MatchesTabProps) {
                 <Calendar className="w-5 h-5 text-sky-400" />
                 <h3 className="font-black text-base">ახალი მატჩის / ტურნირის ჩანიშვნა</h3>
               </div>
-              <button
+              <button aria-label="დახურვა"
                 type="button"
                 onClick={() => setMatchModalOpen(false)}
                 className="text-slate-400 hover:text-white transition-colors"

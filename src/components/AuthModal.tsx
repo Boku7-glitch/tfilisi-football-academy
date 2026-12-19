@@ -477,11 +477,11 @@ export default function AuthModal({
           {/* Full name input (Only in Signup mode) */}
           {authMode === 'signup' && (
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+              <label htmlFor="auth-full-name" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
                 სახელი და გვარი
               </label>
               <div className="relative">
-                <input
+                <input id="auth-full-name" autoComplete="name"
                   type="text"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -497,11 +497,11 @@ export default function AuthModal({
           {/* Group selector for Academy Member (Only in Member Signup mode) */}
           {authMode === 'signup' && selectedRole === 'parent' && createMemberOnSignup && (
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+              <label htmlFor="auth-group" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
                 ასაკობრივი ჯგუფი / კატეგორია
               </label>
               <div className="relative">
-                <select
+                <select id="auth-group"
                   value={selectedGroupId}
                   onChange={(e) => setSelectedGroupId(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-800 focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all truncate"
@@ -519,11 +519,11 @@ export default function AuthModal({
           {/* Phone input (Only in Signup mode) */}
           {authMode === 'signup' && (
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+              <label htmlFor="auth-phone" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
                 ტელეფონის ნომერი
               </label>
               <div className="relative">
-                <input
+                <input id="auth-phone" autoComplete="tel"
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
@@ -537,11 +537,11 @@ export default function AuthModal({
 
           {/* Email input */}
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+            <label htmlFor="auth-email" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
               ელ-ფოსტა
             </label>
             <div className="relative">
-              <input
+              <input id="auth-email" autoComplete="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -557,7 +557,7 @@ export default function AuthModal({
           {authMode !== 'forgot' && (
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                <label htmlFor="auth-password" className="block text-[11px] font-bold uppercase tracking-wider text-slate-700">
                   პაროლი
                 </label>
                 {authMode === 'signin' && (
@@ -575,7 +575,7 @@ export default function AuthModal({
                 )}
               </div>
               <div className="relative">
-                <input
+                <input id="auth-password" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -595,6 +595,21 @@ export default function AuthModal({
                 </button>
               </div>
             </div>
+          )}
+
+          {authMode === 'signup' && (
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              რეგისტრაციით ეთანხმებით, რომ თქვენს და თქვენი შვილის მონაცემებს დავამუშავებთ{' '}
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noopener"
+                className="text-blue-700 font-bold hover:underline"
+              >
+                კონფიდენციალურობის პოლიტიკის
+              </a>{' '}
+              შესაბამისად.
+            </p>
           )}
 
           {/* Submit Button */}

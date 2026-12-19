@@ -1068,7 +1068,7 @@ export default function UserPortalPage() {
                 <CreditCard className="w-5 h-5 text-sky-400" />
                 <h3 className="font-black text-base">საფასურის ონლაინ გადახდა</h3>
               </div>
-              <button
+              <button aria-label="დახურვა"
                 type="button"
                 onClick={() => setPaymentModalOpen(false)}
                 className="text-slate-400 hover:text-white transition-colors"
@@ -1201,7 +1201,7 @@ export default function UserPortalPage() {
                   <div className="text-[10px] text-slate-400">ოფიციალური ელექტრონული ქვითარი</div>
                 </div>
               </div>
-              <button
+              <button aria-label="დახურვა"
                 type="button"
                 onClick={() => setSelectedReceipt(null)}
                 className="text-slate-400 hover:text-slate-900 transition-colors"

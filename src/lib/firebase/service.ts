@@ -89,6 +89,30 @@ export const {
   getNews,
 } = catalogService;
 
+// ── Failed writes ──
+// The site updates the screen straight away and saves to Firestore in the background. If that save
+// fails (no permission, no connection…), listeners registered here are told, so the user can be warned
+// instead of believing the change was saved. See components/WriteErrorToaster.tsx.
+export type WriteErrorInfo = { action: 'save' | 'delete'; collection: string; id: string; code?: string };
+const writeErrorListeners = new Set<(info: WriteErrorInfo) => void>();
+
+export function onWriteError(listener: (info: WriteErrorInfo) => void): () => void {
+  writeErrorListeners.add(listener);
+  return () => {
+    writeErrorListeners.delete(listener);
+  };
+}
+
+function reportWriteError(info: WriteErrorInfo) {
+  writeErrorListeners.forEach((listener) => {
+    try {
+      listener(info);
+    } catch {
+      // a broken listener must not break saving
+    }
+  });
+}
+
 export const firebaseService = {
   // 1. Sign Up User. Every new account is a parent; coaches and admins are promoted
   // by changing users/{uid}.role in the Firebase console (users cannot change it themselves).
@@ -309,6 +333,7 @@ export const firebaseService = {
       return true;
     } catch (e) {
       console.warn(`Firestore saveDocument("${collectionName}/${id}") skipped:`, e);
+      reportWriteError({ action: 'save', collection: collectionName, id, code: errorCode(e) });
       return false;
     }
   },
@@ -320,6 +345,7 @@ export const firebaseService = {
       return true;
     } catch (e) {
       console.warn(`Firestore deleteDocument("${collectionName}/${id}") skipped:`, e);
+      reportWriteError({ action: 'delete', collection: collectionName, id, code: errorCode(e) });
       return false;
     }
   },

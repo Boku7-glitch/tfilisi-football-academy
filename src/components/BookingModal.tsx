@@ -169,7 +169,7 @@ export default function BookingModal({
               <p className="text-[10px] sm:text-xs text-blue-400 font-mono">{t.bookingModal.subTitle}</p>
             </div>
           </div>
-          <button
+          <button aria-label="დახურვა"
             type="button"
             onClick={handleClose}
             className="p-1 rounded-md hover:bg-slate-800 text-slate-400 hover:text-white"

@@ -1138,7 +1138,7 @@ export default function AdminPage() {
                   {editingPlayerId ? 'მოთამაშის მონაცემების რედაქტირება' : 'ახალი მოთამაშის რეგისტრაცია'}
                 </h3>
               </div>
-              <button
+              <button aria-label="დახურვა"
                 type="button"
                 onClick={() => {
                   setPlayerModalOpen(false);
