@@ -8,43 +8,33 @@ import {
   Calendar, 
   CreditCard, 
   Award, 
-  Shield, 
   Plus, 
   Search, 
-  Filter, 
   Bell, 
   CheckCircle, 
   AlertTriangle, 
   Clock, 
   MapPin, 
   Phone, 
-  Mail, 
   ArrowLeft, 
   Trash2, 
   Edit, 
-  ExternalLink,
-  ChevronDown,
-  Sparkles,
   Zap,
-  Check,
   Send,
-  Download,
-  Receipt,
   LogOut,
   FileText,
-  Image as ImageIcon,
   Lock
 } from 'lucide-react';
 import { useAcademy, Player, MatchEvent, getCurrentBillingPeriod } from '../../context/AcademyContext';
 import AuthModal from '../../components/AuthModal';
+import Image from 'next/image';
 
 export default function AdminPage() {
   const router = useRouter();
   const { 
     isLoaded,
-    currentUser, 
-    loginAs, 
-    players, 
+    currentUser,
+    players,
     groups, 
     matchEvents, 
     billingRecords,
@@ -127,6 +117,8 @@ export default function AdminPage() {
   useEffect(() => {
     const period = getCurrentBillingPeriod();
     const now = new Date();
+    // Today's date must be read in the browser: this page is pre-rendered at build time.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setBillingPeriod(period);
     setNewMatchDate(now.toISOString().split('T')[0]);
     setNewsDate(`${now.getDate()} ${period.month}, ${period.year}`);
@@ -395,13 +387,6 @@ export default function AdminPage() {
             >
               მწვრთნელის / ადმინის ავტორიზაცია
             </button>
-            <button
-              type="button"
-              onClick={() => loginAs('coach')}
-              className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs border border-slate-700 transition-all"
-            >
-              ⚡ სწრაფი დემო შესვლა (დავით დვალი - მწვრთნელი)
-            </button>
             <Link
               href="/"
               className="block w-full py-2.5 rounded-xl text-slate-400 hover:text-white text-xs font-bold transition-colors"
@@ -440,8 +425,10 @@ export default function AdminPage() {
             <div className="flex items-center gap-3">
               <Link href="/" className="flex items-center gap-2 group">
                 <div className="w-10 h-10 rounded-full bg-white p-1 border-2 border-blue-400 flex items-center justify-center shrink-0">
-                  <img
+                  <Image
                     src="/logo/tfilisi-crest-navy.svg"
+                    width={96}
+                    height={96}
                     alt="ტფილისი"
                     className="w-full h-full object-contain"
                   />
@@ -1380,6 +1367,8 @@ export default function AdminPage() {
                     {news.map((item) => (
                       <div key={item.id} className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 hover:border-blue-300 transition-all">
                         <div className="flex items-center gap-3 min-w-0">
+                          {/* News photos can be any URL an admin pastes in, so they are not run through next/image. */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={item.image} alt={item.title} className="w-14 h-14 rounded-xl object-cover shrink-0 bg-slate-100" />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
@@ -1674,7 +1663,7 @@ export default function AdminPage() {
                   </label>
                   <select
                     value={newMatchType}
-                    onChange={(e) => setNewMatchType(e.target.value as any)}
+                    onChange={(e) => setNewMatchType(e.target.value as MatchEvent["type"])}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 bg-white"
                   >
                     <option value="match">ოფიციალური მატჩი</option>

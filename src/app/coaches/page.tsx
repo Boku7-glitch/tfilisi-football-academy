@@ -8,6 +8,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useAcademy } from '../../context/AcademyContext';
 import { Calendar, CheckCircle2, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import Image from 'next/image';
 
 export default function CoachesPage() {
   const { language } = useLanguage();
@@ -46,8 +47,10 @@ export default function CoachesPage() {
                     {/* Top Coach Card Header */}
                     <div className="flex items-center justify-between pb-4 border-b border-slate-100">
                       <div className="w-12 h-12 rounded-xl bg-[#061325] flex items-center justify-center p-2 border border-blue-500">
-                        <img
+                        <Image
                           src="/logo/tfilisi-crest-white.svg"
+                          width={96}
+                          height={96}
                           alt="TFA Crest"
                           className="w-full h-full object-contain"
                         />

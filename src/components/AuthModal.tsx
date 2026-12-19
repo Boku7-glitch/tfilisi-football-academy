@@ -60,6 +60,8 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
   // Handle open / close synchronization with animation (depends ONLY on isOpen to prevent re-open flash)
   useEffect(() => {
     if (isOpen) {
+      // Opening/closing animation is driven by the isOpen prop.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsRendered(true);
       setIsClosing(false);
       setLoginSuccess(false);
@@ -142,7 +144,9 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
 
     setIsLoading(true);
 
-    let activeRole: 'parent' | 'coach' | 'admin' = selectedRole;
+    // With Firebase the role only ever comes from the user's Firestore profile; the role picker
+    // in this form is just a hint for the local demo mode.
+    let activeRole: 'parent' | 'coach' | 'admin' = isFirebaseConfigured() ? 'parent' : selectedRole;
     let activeName = fullName;
     let activePhone = phone;
     let activeUid: string | undefined = undefined;
@@ -152,7 +156,6 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
       if (authMode === 'signup') {
         const res = await firebaseService.signUp(email, password, {
           fullName,
-          role: 'parent',
           phone
         });
         if (!res.success && !res.fallback) {
@@ -243,16 +246,23 @@ export default function AuthModal({ isOpen, onClose, defaultRole = 'parent' }: A
       'success'
     );
 
-    // Fire-and-forget Gmail notification
-    fetch('/api/notify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: authMode === 'signup' ? 'signup' : 'signin',
-        email,
-        fullName: activeName,
-      }),
-    }).catch(() => {});
+    // Fire-and-forget Gmail notification. The server only emails the signed-in account itself,
+    // proven by its Firebase ID token, so the endpoint cannot be used to email anyone else.
+    const notifyType = authMode === 'signup' ? 'signup' : 'signin';
+    firebaseService
+      .getIdToken()
+      .then((idToken) => {
+        if (!idToken) return;
+        return fetch('/api/notify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ type: notifyType }),
+        });
+      })
+      .catch(() => {});
 
     setTimeout(() => {
       setIsClosing(true);

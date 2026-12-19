@@ -15,11 +15,10 @@ import {
   Newspaper,
   Phone,
   LogOut,
-  Shield,
-  User
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useAcademy } from '../context/AcademyContext';
+import Image from 'next/image';
 
 interface NavbarProps {
   onOpenAuthModal?: () => void;
@@ -34,6 +33,7 @@ export default function Navbar({ onOpenAuthModal }: NavbarProps) {
 
   // Check if current route is a subpage (excluding home, admin, and user portal)
   const isSubpage = pathname && pathname !== '/' && !pathname.startsWith('/admin') && !pathname.startsWith('/portal');
+  const TitleTag = pathname === '/' ? 'h1' : 'p';
 
   const handleLogout = () => {
     setIsLoggingOut(true);
@@ -55,8 +55,10 @@ export default function Navbar({ onOpenAuthModal }: NavbarProps) {
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <Link href="/" className="flex items-center gap-2 group" title="მთავარი გვერდი">
                 <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-white p-1.5 shadow-md flex items-center justify-center border-2 border-blue-200 group-hover:scale-105 transition-transform shrink-0">
-                  <img
+                  <Image
                     src="/logo/tfilisi-crest-navy.svg"
+                    width={96}
+                    height={96}
                     alt="ტფილისის საფეხბურთო აკადემია"
                     className="w-full h-full object-contain filter drop-shadow-xs"
                   />
@@ -93,10 +95,12 @@ export default function Navbar({ onOpenAuthModal }: NavbarProps) {
             </div>
 
             {/* Center Area: Plain Centered Title as requested by user */}
-            <div className="flex-1 flex items-center justify-center text-center px-2">
-              <h1 className="text-sm sm:text-base md:text-xl lg:text-2xl font-black text-white tracking-wide uppercase select-none leading-tight truncate">
+            {/* min-w-0 lets the title shrink; on phones it wraps to two lines instead of being cut off.
+                It is the page heading (h1) only on the home page: subpages have their own h1. */}
+            <div className="flex-1 min-w-0 flex items-center justify-center text-center px-1 sm:px-2">
+              <TitleTag className="text-[11px] min-[400px]:text-xs sm:text-base md:text-xl lg:text-2xl font-black text-white tracking-normal sm:tracking-wide uppercase select-none leading-snug line-clamp-3 sm:line-clamp-1 break-words">
                 საფეხბურთო აკადემია ტფილისი
-              </h1>
+              </TitleTag>
             </div>
 
             {/* Right Area: Equal width spacer or Portal Login */}

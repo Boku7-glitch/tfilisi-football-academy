@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useLanguage } from '../context/LanguageContext';
 import { ChevronRight } from 'lucide-react';
+import Image from 'next/image';
 
 export interface PortalHubItem {
   id: string;
@@ -80,8 +81,10 @@ export default function PortalHubGrid() {
                     <div className="relative z-10 flex-1 flex items-center justify-center p-4">
                       {item.iconType === 'academy' && (
                           <div className="w-18 h-18 sm:w-22 sm:h-22 flex items-center justify-center group-hover:scale-108 transition-transform duration-300">
-                            <img
+                            <Image
                                 src="/logo/tfilisi-crest-white.svg"
+                                width={96}
+                                height={96}
                                 alt="ტფილისის აკადემია"
                                 className="w-full h-full object-contain filter drop-shadow-[0_4px_12px_rgba(0,0,0,0.35)]"
                             />

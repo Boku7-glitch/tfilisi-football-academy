@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Tfilisi Football Academy website
 
-## Getting Started
+Next.js 16 (App Router) + Firebase (Auth + Firestore). The site is in Georgian.
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev      # http://localhost:3000
+npm run build    # production build
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Copy `.env.example` to `.env.local` and fill in the values. Without the Firebase values the site runs
+in **local demo mode**: demo data, and everything is stored only in the browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | What it is |
+|---|---|
+| `NEXT_PUBLIC_FIREBASE_*` | Firebase web app config (Firebase console → Project settings) |
+| `NEXT_PUBLIC_SITE_URL` | Public address of the live site, for the sitemap and link previews |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Gmail account that sends welcome / sign-in emails |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Accounts and roles
 
-## Learn More
+- Everyone who signs up on the site is a **parent**.
+- To make someone a **coach** or **admin**, open Firestore → `users` → their document and change `role`
+  to `coach` or `admin`. Users cannot change their own role.
+- The admin panel (`/admin`) only opens for coach/admin accounts.
 
-To learn more about Next.js, take a look at the following resources:
+## Firestore security rules
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The rules are in [`firestore.rules`](firestore.rules). After changing them, paste the whole file into
+Firebase console → Firestore Database → Rules and press **Publish**.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+`scripts/seed-firestore.ts` uploads the demo catalog (locations, groups, coaches, staff, news). With the
+security rules published it can no longer write without an admin sign-in, so run it before publishing
+the rules, or add the content from the admin panel.
 
-## Deploy on Vercel
+## Where things are
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/app/` – pages (`/academy`, `/groups`, `/coaches`, `/portal`, `/admin`, …) and `api/notify`
+- `src/components/` – shared UI (Navbar, Footer, modals, sections)
+- `src/context/AcademyContext.tsx` – app state and all reads/writes to Firestore
+- `src/lib/firebase/` – Firebase setup and helper functions
+- `src/data/mockData.ts` – demo data used in local mode and as a fallback
