@@ -27,6 +27,10 @@ describe('pickFee (what a parent is charged)', () => {
     expect(pickFee({ monthlyFee: 240, isIndividualTraining: true }, 150)).toBeNull();
   });
 
+  it('charges nothing when staff set the fee to 0', () => {
+    expect(pickFee({ monthlyFee: 0, feeSetByStaff: true }, 150)).toBeNull();
+  });
+
   it('refuses when there is no usable group fee', () => {
     expect(pickFee({}, undefined)).toBeNull();
     expect(pickFee({}, 0)).toBeNull();

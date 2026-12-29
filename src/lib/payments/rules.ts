@@ -25,6 +25,7 @@ export function pickFee(
   groupFee: unknown
 ): number | null {
   if (player.feeSetByStaff === true) {
+    if (player.monthlyFee === 0) return null; // the academy lets this child train for free
     const staffFee = normalizeFee(player.monthlyFee);
     if (staffFee !== null) return staffFee;
   }

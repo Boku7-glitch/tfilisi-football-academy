@@ -7,8 +7,10 @@ import { useAcademy } from '../context/AcademyContext';
 
 export default function ContactSection() {
   const { language, t } = useLanguage();
-  const { groups, locations, addPlayer } = useAcademy();
+  const { locations } = useAcademy();
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const defaultLocationId = locations[0]?.id || 'vazissubani';
   const [formData, setFormData] = useState({
     childName: '',
@@ -16,58 +18,52 @@ export default function ContactSection() {
     parentName: '',
     parentPhone: '',
     location: defaultLocationId,
-    category: 'U-12'
+    category: 'U-12',
+    // Hidden from people; bots fill it in (see api/applications).
+    website: ''
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parts = formData.childName.trim().split(' ');
-    const firstName = parts[0] || 'ახალი';
-    const lastName = parts.slice(1).join(' ') || 'აღსაზრდელი';
-    const activeLoc = formData.location || locations[0]?.id || 'vazissubani';
-    const matchedGroup =
-      groups.find(g => g.locationId === activeLoc && g.category.includes(formData.category)) ||
-      groups.find(g => g.locationId === activeLoc) ||
-      groups[0];
-
-    if (matchedGroup) {
-      addPlayer({
-        firstName,
-        lastName,
-        birthYear: Number(formData.birthYear),
-        age: new Date().getFullYear() - Number(formData.birthYear),
-        position: 'ახალწვეული',
-        jerseyNumber: 0,
-        groupId: matchedGroup.id,
-        groupName: matchedGroup.name,
-        coachId: matchedGroup.coachId,
-        coachName: matchedGroup.coachName,
-        locationId: matchedGroup.locationId,
-        locationName: matchedGroup.locationName,
-        parentName: formData.parentName,
-        parentPhone: formData.parentPhone,
-        parentEmail: '',
-        isIndividualTraining: formData.category === 'individual',
-        monthlyFee: formData.category === 'individual' ? 240 : matchedGroup.monthlyFee,
-        paymentStatus: 'pending',
-        attendanceRate: 100,
-        medicalClearance: false,
-        notes: 'ონლაინ სააპლიკაციო ანკეტა (საცდელი ვარჯიში)',
-      });
+    if (sending) return;
+    setError(null);
+    if (formData.parentPhone.replace(/\D/g, '').length < 9) {
+      setError('გთხოვთ შეიყვანოთ სწორი ტელეფონის ნომერი.');
+      return;
     }
-
-    setSubmitted(true);
-    setTimeout(() => {
-      setSubmitted(false);
-      setFormData({
-        childName: '',
-        birthYear: '2014',
-        parentName: '',
-        parentPhone: '',
-        location: locations[0]?.id || 'vazissubani',
-        category: 'U-12'
+    setSending(true);
+    const location = locations.find(l => l.id === formData.location) || locations[0];
+    let failure: string | null = 'server_error';
+    try {
+      const res = await fetch('/api/applications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...formData,
+          birthYear: Number(formData.birthYear),
+          locationId: location?.id || '',
+          locationName: location ? `${location.name} — ${location.address}` : '',
+          category: formData.category === 'individual' ? 'ინდივიდუალური ვარჯიში' : formData.category,
+        }),
       });
-    }, 4000);
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      failure = res.ok && data.ok ? null : data.error || 'server_error';
+    } catch {
+      // no connection: the message below is shown
+    }
+    setSending(false);
+    if (failure) {
+      setError(
+        failure === 'invalid'
+          ? 'გთხოვთ გადაამოწმოთ შევსებული მონაცემები.'
+          : failure === 'too_many'
+            ? 'ძალიან ბევრი მცდელობა. სცადეთ 10 წუთში ან დაგვირეკეთ: +995 568 93 94 53.'
+            : 'ანკეტა ვერ გაიგზავნა. სცადეთ თავიდან ან დაგვირეკეთ: +995 568 93 94 53.'
+      );
+      return;
+    }
+    setFormData(prev => ({ ...prev, childName: '', parentName: '', parentPhone: '' }));
+    setSubmitted(true);
   };
 
   return (
@@ -313,13 +309,31 @@ export default function ContactSection() {
                     </div>
                   </div>
 
+                  <input
+                    type="text"
+                    name="website"
+                    value={formData.website}
+                    onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    className="hidden"
+                  />
+
+                  {error && (
+                    <p role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                      {error}
+                    </p>
+                  )}
+
                   <div className="pt-2">
                     <button
                       type="submit"
-                      className="w-full py-3 rounded-lg text-white font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-700 shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95 text-xs sm:text-sm"
+                      disabled={sending}
+                      className="disabled:opacity-60 w-full py-3 rounded-lg text-white font-black uppercase tracking-wider bg-blue-600 hover:bg-blue-700 shadow-sm flex items-center justify-center gap-2 transition-all active:scale-95 text-xs sm:text-sm"
                     >
                       <Send className="w-4 h-4" />
-                      <span>{t.contact.submitBtn}</span>
+                      <span>{sending ? 'იგზავნება…' : t.contact.submitBtn}</span>
                     </button>
                   </div>
                 </form>

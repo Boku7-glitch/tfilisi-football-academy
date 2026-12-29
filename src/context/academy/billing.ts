@@ -51,3 +51,32 @@ export function getTbilisiBillingPeriod(now: Date = new Date()) {
     dueDate: `${year}-${paddedMonth}-25`,
   };
 }
+
+// ── Bill and debt status ──
+// The status stored on a bill is only "paid" or "pending". Whether a pending bill is a debt depends on
+// today's date, so it is worked out when shown (here) instead of being written to the database.
+
+type BillLike = { status: 'paid' | 'overdue' | 'pending'; dueDate: string; month: string; year: number };
+
+/** An unpaid bill is overdue from the day after its due date. `today` is YYYY-MM-DD. */
+export function effectiveBillStatus(bill: Pick<BillLike, 'status' | 'dueDate'>, today: string): BillLike['status'] {
+  if (bill.status === 'pending' && bill.dueDate && bill.dueDate < today) return 'overdue';
+  return bill.status;
+}
+
+/** A child's payment status from their bills: any debt → overdue; this month paid and nothing owed → paid. */
+export function playerStatusFromBills(
+  bills: BillLike[],
+  today: string,
+  period: { month: string; year: number }
+): BillLike['status'] {
+  const statuses = bills.map((b) => effectiveBillStatus(b, today));
+  if (statuses.includes('overdue')) return 'overdue';
+  if (statuses.includes('pending')) return 'pending';
+  return bills.some((b) => b.month === period.month && b.year === period.year) ? 'paid' : 'pending';
+}
+
+/** Whole days from `from` to `to` (both YYYY-MM-DD); negative when `to` is in the past. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}

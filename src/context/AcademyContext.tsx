@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import {
   LocationItem,
   NewsItem,
@@ -22,7 +22,14 @@ import type {
   BillingRecord,
   AcademyContextType,
 } from './academy/types';
-import { getCurrentBillingPeriod } from './academy/billing';
+import {
+  effectiveBillStatus,
+  getCurrentBillingPeriod,
+  getTbilisiBillingPeriod,
+  playerStatusFromBills,
+  tbilisiToday,
+} from './academy/billing';
+import { sendReminders } from '../lib/payments/reminders';
 import {
   STORAGE_KEYS,
   INITIAL_GROUPS,
@@ -62,6 +69,24 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
   // Set by the auth effect below, so refreshEmailVerification() can load a parent's data after they confirm.
   const loadParentDataRef = useRef<((uid: string, email: string) => Promise<void>) | null>(null);
   const isLoaded = storageLoaded && authReady;
+  // Today in Georgia; read in the browser after mount, because pages are pre-rendered at build time.
+  const [today, setToday] = useState('');
+
+  // What pages see: unpaid bills past their due date are debts, and a child's status follows their bills.
+  const shownBills = useMemo(
+    () => (today ? billingRecords.map((b) => ({ ...b, status: effectiveBillStatus(b, today) })) : billingRecords),
+    [billingRecords, today]
+  );
+  const shownPlayers = useMemo(() => {
+    if (!today) return players;
+    const period = getTbilisiBillingPeriod(new Date(`${today}T12:00:00Z`));
+    const billsByPlayer = new Map<string, BillingRecord[]>();
+    for (const b of billingRecords) billsByPlayer.set(b.playerId, [...(billsByPlayer.get(b.playerId) ?? []), b]);
+    return players.map((p) => {
+      const bills = billsByPlayer.get(p.id);
+      return bills ? { ...p, paymentStatus: playerStatusFromBills(bills, today, period) } : p;
+    });
+  }, [players, billingRecords, today]);
 
   // Load from localStorage & hydrate catalog from Firestore on client mount
   useEffect(() => {
@@ -184,6 +209,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       console.error('Error loading academy state from localStorage', e);
     } finally {
+      setToday(tbilisiToday().ymd);
       setStorageLoaded(true);
     }
 
@@ -503,6 +529,19 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
           };
         })
       );
+      // Unpaid bills are saved too, so reminders show the new fee.
+      const saved = players.find(p => p.id === id);
+      billingRecords
+        .filter(b => b.playerId === id && b.status !== 'paid')
+        .forEach(b =>
+          firebaseService.saveDocument('billingRecords', b.id, {
+            playerName:
+              `${updates.firstName ?? saved?.firstName ?? ''} ${updates.lastName ?? saved?.lastName ?? ''}`.trim() ||
+              b.playerName,
+            groupName: updates.groupName ?? b.groupName,
+            amount: updates.monthlyFee ?? b.amount,
+          })
+        );
     }
   };
 
@@ -523,25 +562,19 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
     await loadParentDataRef.current?.(currentUser.id, currentUser.email);
   };
 
-  const sendPaymentReminder = (playerId: string) => {
-    const player = players.find(p => p.id === playerId);
-    if (!player) return { success: false, message: 'მოთამაშე ვერ მოიძებნა' };
-
-    const nowIso = new Date().toLocaleDateString('ka-GE');
-    setBillingRecords(prev =>
-      prev.map(rec => {
-        if (rec.playerId === playerId && rec.status !== 'paid') {
-          firebaseService.saveDocument('billingRecords', rec.id, { reminderSentAt: nowIso });
-          return { ...rec, reminderSentAt: nowIso };
-        }
-        return rec;
-      })
-    );
-
-    return {
-      success: true,
-      message: `შეტყობინება გადახდის შესახებ წარმატებით გაეგზავნა მშობელს: ${player.parentName} (${player.parentPhone})`,
-    };
+  const sendPaymentReminders = async (playerIds: string[]) => {
+    const result = await sendReminders(playerIds);
+    if (result.sent.length > 0) {
+      // The server stored the date on the overdue bills; show it here as well.
+      const sentTo = new Set(result.sent);
+      const date = tbilisiToday().ymd;
+      setBillingRecords(prev =>
+        prev.map(rec =>
+          sentTo.has(rec.playerId) && effectiveBillStatus(rec, date) === 'overdue' ? { ...rec, reminderSentAt: date } : rec
+        )
+      );
+    }
+    return { success: result.sent.length > 0, message: result.message };
   };
 
   const markRecordPaidManually = (recordId: string) => {
@@ -673,10 +706,10 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
       value={{
         isLoaded,
         currentUser,
-        players,
+        players: shownPlayers,
         groups,
         matchEvents,
-        billingRecords,
+        billingRecords: shownBills,
         news,
         coaches,
         staff,
@@ -692,7 +725,7 @@ export function AcademyProvider({ children }: { children: React.ReactNode }) {
         updatePlayer,
         deletePlayer,
         refreshParentData,
-        sendPaymentReminder,
+        sendPaymentReminders,
         markRecordPaidManually,
         addNewsItem,
         updateNewsItem,

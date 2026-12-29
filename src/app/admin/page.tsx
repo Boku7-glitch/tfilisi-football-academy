@@ -21,6 +21,7 @@ import {
   Edit, 
   Zap,
   Send,
+  Inbox,
   LogOut,
   Lock
 } from 'lucide-react';
@@ -29,6 +30,9 @@ import AuthModal from '../../components/AuthModal';
 import Image from 'next/image';
 import MatchesTab from './_components/MatchesTab';
 import CmsTab, { type CmsSubTab } from './_components/CmsTab';
+import ApplicationsTab from './_components/ApplicationsTab';
+import { useApplications } from './_components/useApplications';
+import type { Application } from '../../lib/applications/types';
 import { paymentMethodLabel } from '../../lib/payments/labels';
 
 export default function AdminPage() {
@@ -43,13 +47,17 @@ export default function AdminPage() {
     addPlayer,
     updatePlayer,
     deletePlayer,
-    sendPaymentReminder,
+    sendPaymentReminders,
     markRecordPaidManually,
     logout
   } = useAcademy();
 
   // Active top tab in admin panel
-  const [activeTab, setActiveTab] = useState<'roster' | 'finance' | 'matches' | 'cms'>('roster');
+  const [activeTab, setActiveTab] = useState<'roster' | 'applications' | 'finance' | 'matches' | 'cms'>('roster');
+  const applications = useApplications(currentUser?.role === 'admin' || currentUser?.role === 'coach');
+  // Which bills the finance tab lists: a month ("დეკემბერი 2026"), only debts, or everything.
+  const [billFilter, setBillFilter] = useState<string>('month');
+  const [sendingReminders, setSendingReminders] = useState(false);
   const [cmsSubTab, setCmsSubTab] = useState<CmsSubTab>('news');
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -121,11 +129,28 @@ export default function AdminPage() {
   }, [players, searchQuery, selectedGroupFilter, selectedStatusFilter, selectedTrainingType]);
 
   // Financial KPIs
+  const currentMonth = `${billingPeriod.month} ${billingPeriod.year}`;
+  const shownMonth = billFilter === 'month' ? currentMonth : billFilter;
+  const billMonths = useMemo(
+    () => [...new Set([...billingRecords].sort((a, b) => b.dueDate.localeCompare(a.dueDate)).map(b => `${b.month} ${b.year}`))],
+    [billingRecords]
+  );
+  const listedBills = useMemo(
+    () =>
+      billingRecords
+        .filter(b =>
+          billFilter === 'all' || (billFilter === 'debts' ? b.status === 'overdue' : `${b.month} ${b.year}` === shownMonth)
+        )
+        // Debts first, then unpaid, then paid.
+        .sort((a, b) => a.status.localeCompare(b.status) || a.playerName.localeCompare(b.playerName, 'ka')),
+    [billingRecords, billFilter, shownMonth]
+  );
+
   const totalRevenueCollected = useMemo(() => {
     return billingRecords
-      .filter(b => b.status === 'paid')
+      .filter(b => b.status === 'paid' && `${b.month} ${b.year}` === currentMonth)
       .reduce((sum, b) => sum + b.amount, 0);
-  }, [billingRecords]);
+  }, [billingRecords, currentMonth]);
 
   const totalOutstandingDebt = useMemo(() => {
     return billingRecords
@@ -133,9 +158,19 @@ export default function AdminPage() {
       .reduce((sum, b) => sum + b.amount, 0);
   }, [billingRecords]);
 
-  const debtorsList = useMemo(() => {
-    return billingRecords.filter(b => b.status === 'overdue');
-  }, [billingRecords]);
+  // Children with at least one overdue bill (one child can owe several months).
+  const debtorIds = useMemo(
+    () => [...new Set(billingRecords.filter(b => b.status === 'overdue').map(b => b.playerId))],
+    [billingRecords]
+  );
+
+  const remind = async (playerIds: string[]) => {
+    if (sendingReminders) return;
+    setSendingReminders(true);
+    const res = await sendPaymentReminders(playerIds);
+    setSendingReminders(false);
+    showToast(res.message);
+  };
 
   const handleOpenAddPlayer = () => {
     setEditingPlayerId(null);
@@ -151,6 +186,22 @@ export default function AdminPage() {
     setNewIsIndividual(false);
     setNewFee(150);
     setPlayerModalOpen(true);
+  };
+
+  // Opens "add player" already filled in with an application from the contact page.
+  const handleEnrollApplication = (application: Application) => {
+    const [first, ...rest] = application.childName.split(' ');
+    const inLocation = groups.filter(g => g.locationId === application.locationId);
+    const group =
+      inLocation.find(g => g.category.split(/[^A-Za-z0-9-]+/).includes(application.category)) || inLocation[0] || groups[0];
+    handleOpenAddPlayer();
+    setNewFirstName(first);
+    setNewLastName(rest.join(' '));
+    setNewBirthYear(application.birthYear);
+    setNewPlayerGroup(group?.id || '');
+    setNewFee(group?.monthlyFee ?? 150);
+    setNewParentName(application.parentName);
+    setNewParentPhone(application.parentPhone);
   };
 
   const handleEditPlayerClick = (player: Player) => {
@@ -313,11 +364,9 @@ export default function AdminPage() {
       {player.paymentStatus === 'overdue' && (
         <button
           type="button"
-          onClick={() => {
-            const res = sendPaymentReminder(player.id);
-            showToast(res.message);
-          }}
-          className="p-2 md:p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition-colors"
+          onClick={() => void remind([player.id])}
+          disabled={sendingReminders}
+          className="disabled:opacity-50 p-2 md:p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition-colors"
           title="შეხსენების გაგზავნა"
           aria-label="შეხსენების გაგზავნა"
         >
@@ -484,8 +533,8 @@ export default function AdminPage() {
         </div>
 
         {/* Admin Navigation Tabs */}
-        <div className="bg-[#030e1d] px-2 sm:px-8 border-t border-slate-800/80 sm:overflow-x-auto">
-          <div className="max-w-7xl mx-auto grid grid-cols-2 sm:flex gap-x-1 sm:gap-2">
+        <div className="bg-[#030e1d] px-2 sm:px-8 border-t border-slate-800/80">
+          <div className="max-w-7xl mx-auto grid grid-cols-2 sm:flex sm:flex-wrap gap-x-1 sm:gap-x-2">
             
             <button
               onClick={() => setActiveTab('roster')}
@@ -503,6 +552,23 @@ export default function AdminPage() {
             </button>
 
             <button
+              onClick={() => setActiveTab('applications')}
+              className={`px-2.5 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-sm font-black border-b-2 transition-all flex items-center gap-1.5 sm:gap-2 text-left leading-tight sm:whitespace-nowrap ${
+                activeTab === 'applications'
+                  ? 'border-blue-500 text-white bg-white/5'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Inbox className="w-4 h-4 shrink-0 text-sky-400" />
+              <span>განაცხადები</span>
+              {applications.newCount > 0 && (
+                <span className="shrink-0 text-[10px] px-1.5 py-0.2 bg-blue-500 text-white rounded-full font-mono">
+                  {applications.newCount}
+                </span>
+              )}
+            </button>
+
+            <button
               onClick={() => setActiveTab('finance')}
               className={`px-2.5 sm:px-4 py-2.5 sm:py-3 text-[11px] sm:text-sm font-black border-b-2 transition-all flex items-center gap-1.5 sm:gap-2 text-left leading-tight sm:whitespace-nowrap ${
                 activeTab === 'finance'
@@ -512,9 +578,9 @@ export default function AdminPage() {
             >
               <CreditCard className="w-4 h-4 shrink-0 text-emerald-400" />
               <span>ფინანსური რეპორტინგი</span>
-              {debtorsList.length > 0 && (
+              {debtorIds.length > 0 && (
                 <span className="shrink-0 text-[10px] px-1.5 py-0.2 bg-red-500 text-white rounded-full font-mono animate-pulse">
-                  {debtorsList.length}<span className="hidden sm:inline"> დავალიანება</span>
+                  {debtorIds.length}<span className="hidden sm:inline"> დავალიანება</span>
                 </span>
               )}
             </button>
@@ -878,6 +944,10 @@ export default function AdminPage() {
         {/* ========================================================
             TAB 2: FINANCIAL REPORTING & DEBTORS (Back-end Billing Module)
             ======================================================== */}
+        {activeTab === 'applications' && (
+          <ApplicationsTab applications={applications} onEnroll={handleEnrollApplication} />
+        )}
+
         {activeTab === 'finance' && (
           <div className="space-y-6">
             
@@ -905,7 +975,7 @@ export default function AdminPage() {
                   ₾{totalOutstandingDebt.toLocaleString()}
                 </div>
                 <div className="text-[11px] text-red-500 font-bold mt-1">
-                  {debtorsList.length} მოთამაშე ვადაგადაცილებით
+                  {debtorIds.length} მოთამაშე ვადაგადაცილებით
                 </div>
               </div>
 
@@ -915,7 +985,7 @@ export default function AdminPage() {
                 </div>
                 <div className="text-xl sm:text-2xl font-black text-blue-700 font-mono">
                   ₾{billingRecords
-                    .filter(b => b.trainingType === 'standard' && b.status === 'paid')
+                    .filter(b => b.trainingType === 'standard' && b.status === 'paid' && `${b.month} ${b.year}` === currentMonth)
                     .reduce((s, b) => s + b.amount, 0)
                     .toLocaleString()}
                 </div>
@@ -930,7 +1000,7 @@ export default function AdminPage() {
                 </div>
                 <div className="text-xl sm:text-2xl font-black text-amber-600 font-mono">
                   ₾{billingRecords
-                    .filter(b => b.trainingType === 'individual' && b.status === 'paid')
+                    .filter(b => b.trainingType === 'individual' && b.status === 'paid' && `${b.month} ${b.year}` === currentMonth)
                     .reduce((s, b) => s + b.amount, 0)
                     .toLocaleString()}
                 </div>
@@ -942,7 +1012,7 @@ export default function AdminPage() {
             </div>
 
             {/* Debtor Auto-Reminder Action Card */}
-            {debtorsList.length > 0 && (
+            {debtorIds.length > 0 && (
               <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0">
@@ -950,24 +1020,22 @@ export default function AdminPage() {
                   </div>
                   <div>
                     <div className="text-sm font-extrabold text-red-950">
-                      დავალიანების შეხსენების სისტემა (ავტომატური SMS / Email)
+                      დავალიანების შეხსენება ელ-ფოსტით
                     </div>
                     <div className="text-xs text-red-800">
-                      ნაპოვნია {debtorsList.length} მოთამაშე გადაუხდელი საწევროთი. შეგიძლიათ ერთდროულად გაუგზავნოთ შეხსენება.
+                      ნაპოვნია {debtorIds.length} მოთამაშე გადაუხდელი საწევროთი. შეგიძლიათ მშობლებს ერთდროულად გაუგზავნოთ შეხსენება.
                     </div>
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => {
-                    debtorsList.forEach(d => sendPaymentReminder(d.playerId));
-                    showToast(`📲 შეტყობინება წარმატებით გაეგზავნა ${debtorsList.length} მშობელს!`);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-black text-xs shadow-sm transition-all flex items-center justify-center gap-2 shrink-0"
+                  onClick={() => void remind(debtorIds)}
+                  disabled={sendingReminders}
+                  className="disabled:opacity-60 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-black text-xs shadow-sm transition-all flex items-center justify-center gap-2 shrink-0"
                 >
                   <Send className="w-4 h-4" />
-                  <span>ყველა დავალიანებაზე შეხსენების გაგზავნა</span>
+                  <span>{sendingReminders ? 'იგზავნება…' : 'ყველა დავალიანებაზე შეხსენების გაგზავნა'}</span>
                 </button>
               </div>
             )}
@@ -977,17 +1045,34 @@ export default function AdminPage() {
               <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
                   <h3 className="font-black text-slate-900 text-sm sm:text-base">
-                    საწევროების ბილინგის რეესტრი ({billingPeriod.month} {billingPeriod.year})
+                    საწევროების ბილინგის რეესტრი
                   </h3>
                   <p className="text-xs text-slate-500">
                     Visa, Mastercard, Apple Pay, Google Pay და ნაღდი გადახდების რეესტრი
                   </p>
                 </div>
+                <select
+                  value={billFilter}
+                  onChange={(e) => setBillFilter(e.target.value)}
+                  aria-label="რომელი გადასახადები გამოჩნდეს"
+                  className="ml-3 shrink-0 max-w-[45%] px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-900 focus:outline-hidden focus:border-blue-600"
+                >
+                  <option value="month">{currentMonth}</option>
+                  <option value="debts">მხოლოდ დავალიანებები</option>
+                  {billMonths.filter(m => m !== currentMonth).map(m => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                  <option value="all">ყველა</option>
+                </select>
               </div>
+
+              {listedBills.length === 0 && (
+                <p className="p-6 text-center text-xs font-bold text-slate-400">გადასახადები ვერ მოიძებნა</p>
+              )}
 
               {/* Bills as cards on phones (the 8-column table does not fit a narrow screen) */}
               <div className="md:hidden divide-y divide-slate-100">
-                {billingRecords.map((record) => (
+                {listedBills.map((record) => (
                   <div key={record.id} className="p-4 space-y-2.5 text-xs">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -1044,7 +1129,7 @@ export default function AdminPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {billingRecords.map((record) => (
+                    {listedBills.map((record) => (
                       <tr key={record.id} className="hover:bg-slate-50/70 transition-colors">
                         
                         <td className="py-3 px-4 font-mono font-bold text-slate-600 text-[11px]">

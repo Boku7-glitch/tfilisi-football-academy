@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import nodemailer from 'nodemailer';
+import { escapeHtml, isMailConfigured, sendMail } from '@/lib/server/mailer';
 
 // Sends the welcome / sign-in email. Who it goes to is never taken from the request body:
 // the caller must send their Firebase ID token, we ask Firebase whose account it is, and we
@@ -44,15 +44,6 @@ async function lookUpAccount(idToken: string): Promise<FirebaseAccount | null> {
   return data.users?.[0] ?? null;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function isRecent(msSinceEpoch: string | undefined, windowMs: number): boolean {
   const t = Number(msSinceEpoch);
   return Number.isFinite(t) && Date.now() - t >= -60_000 && Date.now() - t <= windowMs;
@@ -91,19 +82,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, skipped: true }, { status: 429 });
     }
 
-    const gmailUser = process.env.GMAIL_USER;
-    const gmailPass = process.env.GMAIL_APP_PASSWORD;
-    if (!gmailUser || !gmailPass) {
+    if (!isMailConfigured()) {
       return NextResponse.json({ ok: false, skipped: true, reason: 'Email is not configured' });
     }
-
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: gmailUser,
-        pass: gmailPass,
-      },
-    });
 
     const email = account.email;
     const displayName = escapeHtml(account.displayName?.trim().slice(0, 80) || 'აკადემიის წევრი');
@@ -134,12 +115,7 @@ export async function POST(req: NextRequest) {
       `;
 
     lastSentByUid.set(account.localId, Date.now());
-    await transporter.sendMail({
-      from: `"Tbilisi Football Academy" <${gmailUser}>`,
-      to: email,
-      subject,
-      html,
-    });
+    await sendMail({ to: email, subject, html });
 
     return NextResponse.json({ ok: true });
   } catch (error) {

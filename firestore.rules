@@ -126,6 +126,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── Applications from the contact page: written only by the server, handled by coaches/admins ──
+    match /applications/{id} {
+      allow read, update, delete: if isStaff();
+      allow create: if false;
+    }
+
     // ── Match / tournament schedule: signed-in members can read, coaches/admins edit ──
     match /matchEvents/{id} {
       allow read: if signedIn();

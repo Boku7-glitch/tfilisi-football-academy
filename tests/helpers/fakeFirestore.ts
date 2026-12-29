@@ -35,6 +35,7 @@ export class FakeFirestore {
     };
     return {
       doc: refTo,
+      get: async () => snapOf(docsIn()),
       where: (field: string, _op: '==', value: unknown) => ({
         get: async () => snapOf(docsIn().filter((r) => store.get(r.path)?.[field] === value)),
         limit: (n: number) => ({

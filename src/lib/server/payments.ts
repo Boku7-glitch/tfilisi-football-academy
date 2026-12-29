@@ -6,6 +6,7 @@ import { getTbilisiBillingPeriod, tbilisiToday } from '@/context/academy/billing
 import type { BillingRecord, Player } from '@/context/academy/types';
 import { isFinalStatus, makeOrderRef, pickFee, sameAmount, toPaymentMethod } from '@/lib/payments/rules';
 import { adminDb } from './firebaseAdmin';
+import { buildMonthlyBill } from './billing';
 import { createOrder, getReceipt, type BogReceipt } from './bog';
 
 // Online payments with Bank of Georgia.
@@ -117,24 +118,9 @@ async function resolveBill(player: Player, billId: string | undefined, fee: numb
   }
 
   // No bill for this month yet: create it. A fixed id means two clicks cannot create two bills.
-  const paddedMonth = period.dueDate.slice(5, 7);
-  const id = `bill-${period.year}${paddedMonth}-${player.id}`;
-  const bill: BillingRecord = {
-    id,
-    playerId: player.id,
-    parentEmail: (player.parentEmail || '').trim().toLowerCase(),
-    playerName: `${player.firstName} ${player.lastName}`.trim(),
-    groupName: player.groupName,
-    month: period.month,
-    year: period.year,
-    amount: fee,
-    status: 'pending',
-    dueDate: period.dueDate,
-    trainingType: player.isIndividualTraining ? 'individual' : 'standard',
-    receiptNumber: `INV-${period.year}-${paddedMonth}-${player.id.slice(-6).toUpperCase()}`,
-  };
-  const ref = bills.doc(id);
-  await ref.create(bill).catch(async (e: unknown) => {
+  const bill = buildMonthlyBill(player, period, fee);
+  const ref = bills.doc(bill.id);
+  await ref.create({ ...bill }).catch(async (e: unknown) => {
     // Created by a parallel request a moment ago: use that one.
     if ((e as { code?: number }).code !== 6) throw e; // 6 = ALREADY_EXISTS
   });

@@ -249,7 +249,7 @@ export default function UserPortalPage() {
     }
     if (!activePlayer || !isFirebaseConfigured()) return null;
     const hasThisMonth = playerBilling.some(b => b.month === billingPeriod.month && b.year === billingPeriod.year);
-    if (hasThisMonth) return null;
+    if (hasThisMonth || expectedFee <= 0) return null;
     return { month: billingPeriod.month, year: billingPeriod.year, amount: expectedFee, dueDate: billingPeriod.dueDate };
   }, [currentPendingBill, activePlayer, playerBilling, billingPeriod, expectedFee]);
 

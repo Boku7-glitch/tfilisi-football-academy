@@ -157,7 +157,8 @@ export interface AcademyContextType {
   // Billing actions (Parent & Admin)
   /** Reloads the signed-in parent's children and bills (after an online payment). */
   refreshParentData: () => Promise<void>;
-  sendPaymentReminder: (playerId: string) => { success: boolean; message: string };
+  /** Emails the parents of these children about their overdue bills; the message says what really happened. */
+  sendPaymentReminders: (playerIds: string[]) => Promise<{ success: boolean; message: string }>;
   markRecordPaidManually: (recordId: string) => void;
   // CMS actions (News, Coaches, Locations, Groups)
   addNewsItem: (item: Omit<NewsItem, 'id' | 'slug'>) => void;
